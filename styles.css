@@ -404,12 +404,12 @@ kbd {
 }
 
 .wordmark-glyph {
-    width: 23px;
+    width: 28px;
     height: 17px;
     color: var(--accent-primary);
     fill: none;
     stroke: currentColor;
-    stroke-width: 44;
+    stroke-width: 52;
     stroke-linecap: round;
     stroke-linejoin: round;
     transition: transform var(--t-5) var(--ease-spring);
@@ -1026,7 +1026,7 @@ kbd {
 /* The mark is drawn once, stroke by stroke. */
 .empty-mark {
     display: block;
-    width: 76px;
+    width: 90px;
     height: 56px;
     margin: 0 0 26px -2px;
     color: var(--accent-primary);
@@ -1841,10 +1841,10 @@ kbd {
     content: "";
     display: inline-block;
     width: 1.9em;
-    aspect-ratio: 614 / 454;
+    aspect-ratio: 630 / 390;
     background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22205 287 614 454%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2244%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M385 314H742a50 50 0 0 1 0 100H614a50 50 0 0 1 0 100H555a50 50 0 0 1 0 100H493a50 50 0 0 1 0 100H385c-88 0-153-65-153-153v-94c0-88 65-153 153-153Z%22/%3E%3Cpath d=%22M350 318c7 54 36 88 79 94 27 4 45 21 45 46 0 26-20 46-46 46h-40M614 514h-47M555 614H430%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22205 287 614 454%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2244%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M385 314H742a50 50 0 0 1 0 100H614a50 50 0 0 1 0 100H555a50 50 0 0 1 0 100H493a50 50 0 0 1 0 100H385c-88 0-153-65-153-153v-94c0-88 65-153 153-153Z%22/%3E%3Cpath d=%22M350 318c7 54 36 88 79 94 27 4 45 21 45 46 0 26-20 46-46 46h-40M614 514h-47M555 614H430%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .prose table {
@@ -2064,7 +2064,7 @@ kbd {
     }
 
     .empty-mark {
-        width: 49px;
+        width: 58px;
         height: 36px;
         margin-bottom: 14px;
     }

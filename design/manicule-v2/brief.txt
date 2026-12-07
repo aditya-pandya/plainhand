@@ -1,0 +1,13 @@
+Create 4 distinct SVG icon candidates for "Plainhand", a Markdown editor. Write them to design/manicule-v2/candidate-a.svg, candidate-b.svg, candidate-c.svg, candidate-d.svg (relative to the current directory). Write files only inside design/manicule-v2/. Do not touch anything else.
+
+Each is a 1024x1024 viewBox SVG: near-black #1C1C1A rounded-square tile exactly <rect x="100" y="100" width="824" height="824" rx="186" fill="#1C1C1A"/>, with a light #F3F2EE mark. Flat: no gradients, no shadows, no filters, no text, no clip-paths needed. Keep the mark centered on the tile and within roughly x 200..824, y 280..744.
+
+THE MARK: a manicule, the printer's pointing hand from old books' margins (like the unicode glyph U+261E), pointing RIGHT. The silhouette must say "hand pointing" instantly: one long straight index finger extending far to the right, a compact closed fist behind it (folded fingers as 2-3 stacked rounded bumps on the UNDERSIDE of the fist), a thumb tucked along the top or side of the fist, and a short cuff/wrist at the LEFT edge that anchors the shape. The index finger must be the dominant horizontal line, roughly half the mark's total width. The previous attempt read like a wing or a cloud, so avoid a blobby cloud-like outline, avoid a wing-like feather arrangement, avoid a cartoon glove, emoji, or a realistic hand with nails. Must stay recognizable at 32 px and read as a pointing-hand blob at 16 px, so keep shapes chunky with generous gaps (min gap about 36 units).
+
+Four distinct styles:
+(a) uniform rounded stroke (stroke-linecap round, stroke-linejoin round, fill none), line weight about 56 on the 1024 grid, in #F3F2EE.
+(b) solid filled silhouette in #F3F2EE with the knuckle/finger separations and thumb cut as negative space (dark gaps, drawn using the tile colour #1C1C1A strokes or true cutouts via fill-rule evenodd).
+(c) bold geometric construction from circles and rounded rectangles (e.g. rounded-rect index finger, circles for knuckles, rounded-rect cuff), filled.
+(d) a version echoing classic type-specimen manicules (cuff with a small band, sleeve, tapered long index finger, curled fingers) but simplified and flat, filled.
+
+After writing each file, verify it is valid XML (e.g. xmllint --noout) and, if you can, render it (e.g. with `qlmanage -t -s 512 -o /tmp/x file.svg` or magick) and look at the result to check it truly reads as a hand pointing right; iterate on any that don't. Keep each file small and hand-readable. Finish by listing the four files.

@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="small-title small-desc">
   <title id="small-title">Plainhand app icon</title>
-  <desc id="small-desc">A simplified light printer’s hand pointing right on a near-black rounded square.</desc>
+  <desc id="small-desc">A solid light printer’s manicule pointing right on a near-black rounded square, for 16 to 64 px.</desc>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="#1C1C1A"/>
-  <g fill="none" stroke="#F3F2EE" stroke-width="68" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M390 312H744a64 64 0 0 1 0 128H594a68 68 0 0 1 0 136H520a68 68 0 0 1 0 136H390c-94 0-162-68-162-162v-76c0-94 68-162 162-162Z"/>
-    <path d="M342 319c6 60 32 99 76 110 22 5 36 21 36 42 0 24-19 42-43 42h-26"/>
+  <g transform="translate(512 512) scale(1.12) translate(-512 -526)">
+    <path fill="#F3F2EE" d="M228 418H320V436C359 434 376 391 410 370C443 350 488 362 506 405H762C799 405 822 428 822 460C822 492 797 515 762 515H549C578 540 569 580 531 594C540 625 519 651 485 652C487 687 449 702 410 691C381 683 357 657 320 654V672H228Q202 672 202 646V444Q202 418 228 418Z"/>
+    <path fill="none" stroke="#1C1C1A" stroke-width="40" stroke-linecap="round" d="M495 393C493 444 463 475 419 491M552 594H493Q482 594 475 588M509 652H460Q449 652 442 645M320 450V637"/>
   </g>
 </svg>
