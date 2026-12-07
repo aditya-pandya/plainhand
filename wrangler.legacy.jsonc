@@ -1,0 +1,21 @@
+{
+  // Old asterism.adityapandya.com: redirects marketing pages to Plainhand and keeps /app/ served.
+  // Deploy with: npx wrangler deploy --config wrangler.legacy.jsonc
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "asterism-site",
+  "main": "legacy/worker.js",
+  "compatibility_date": "2026-11-11",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    {
+      "pattern": "asterism.adityapandya.com",
+      "custom_domain": true
+    }
+  ]
+}
