@@ -1,6 +1,6 @@
 [package]
 name = "plainhand"
-version = "1.3.0-preview.3"
+version = "1.4.0-preview.1"
 description = "A premium, privacy-first rich text and Markdown converter."
 authors = ["Aditya Pandya"]
 license = "MIT"
