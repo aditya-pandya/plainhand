@@ -1,7 +1,7 @@
 {
   "name": "plainhand",
   "productName": "Plainhand",
-  "version": "1.4.0-preview.1",
+  "version": "1.4.0-preview.2",
   "description": "A minimal, local Markdown reader and editor with rich text conversion for browser and macOS.",
   "author": "Aditya Pandya",
   "license": "MIT",

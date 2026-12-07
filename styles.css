@@ -404,19 +404,19 @@ kbd {
 }
 
 .wordmark-glyph {
-    width: 28px;
+    width: 19px;
     height: 17px;
     color: var(--accent-primary);
     fill: none;
     stroke: currentColor;
-    stroke-width: 52;
+    stroke-width: 80;
     stroke-linecap: round;
     stroke-linejoin: round;
     transition: transform var(--t-5) var(--ease-spring);
 }
 
 .wordmark:hover .wordmark-glyph {
-    transform: translateX(2px);
+    transform: rotate(-6deg);
 }
 
 .doc-name {
@@ -1023,11 +1023,11 @@ kbd {
     to { opacity: 1; transform: none; }
 }
 
-/* The mark is drawn once, stroke by stroke. */
+/* The mark is written once, as a single stroke. */
 .empty-mark {
     display: block;
-    width: 90px;
-    height: 56px;
+    width: 80px;
+    height: 73px;
     margin: 0 0 26px -2px;
     color: var(--accent-primary);
     fill: none;
@@ -1045,8 +1045,6 @@ kbd {
     stroke-dasharray: 1;
     animation: draw-star 900ms var(--ease-out) backwards;
 }
-
-.empty-state.is-entering .empty-mark .star-2 { animation-delay: 120ms; }
 
 @keyframes draw-star {
     from { stroke-dashoffset: 1; opacity: 0.2; }
@@ -1828,7 +1826,7 @@ kbd {
     border-radius: 6px;
 }
 
-/* A thematic break is set as the product's own mark, a manicule pointing right */
+/* A thematic break is set as the product's own mark, a small looped stroke */
 .prose hr {
     height: auto;
     margin: 2.2em 0;
@@ -1840,11 +1838,11 @@ kbd {
 .prose hr::after {
     content: "";
     display: inline-block;
-    width: 1.9em;
-    aspect-ratio: 630 / 390;
+    width: 1.35em;
+    aspect-ratio: 645 / 590;
     background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http://www.w3.org/2000/svg%22%20viewBox%3D%22202%20219%20645%20590%22%3E%3Cpath%20d%3D%22M266%20768C346%20712%20416%20612%20438%20512C462%20410%20450%20296%20372%20266C292%20238%20226%20304%20246%20388C268%20480%20380%20572%20548%20606C654%20628%20750%20616%20806%20572%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%2280%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http://www.w3.org/2000/svg%22%20viewBox%3D%22202%20219%20645%20590%22%3E%3Cpath%20d%3D%22M266%20768C346%20712%20416%20612%20438%20512C462%20410%20450%20296%20372%20266C292%20238%20226%20304%20246%20388C268%20480%20380%20572%20548%20606C654%20628%20750%20616%20806%20572%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%2280%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .prose table {
@@ -2064,8 +2062,8 @@ kbd {
     }
 
     .empty-mark {
-        width: 58px;
-        height: 36px;
+        width: 54px;
+        height: 50px;
         margin-bottom: 14px;
     }
 
