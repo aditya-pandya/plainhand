@@ -8,7 +8,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-fidelity-'));
+const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-fidelity-'));
 const originalMarkdown = [
   '# Fidelity check',
   '',

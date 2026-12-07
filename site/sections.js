@@ -1,4 +1,4 @@
-/* Asterism site: sections below the hero.
+/* Plainhand site: sections below the hero.
    Each section has one motion idea. Everything lands in its end state under reduced motion,
    and every section is complete without JavaScript. DOM is built with createElement only. */
 (function () {

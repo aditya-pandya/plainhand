@@ -95,9 +95,9 @@ async function main() {
   }
 
   const siteHtml = await fs.readFile(path.join(siteDirectory, 'index.html'), 'utf8').catch(() => '');
-  if (!/<link\b[^>]*rel=["']canonical["'][^>]*href=["']https:\/\/asterism\.adityapandya\.com\/?["']/i.test(siteHtml)
-      && !/<link\b[^>]*href=["']https:\/\/asterism\.adityapandya\.com\/?["'][^>]*rel=["']canonical["']/i.test(siteHtml)) {
-    errors.push('Site HTML must include a canonical link for https://asterism.adityapandya.com.');
+  if (!/<link\b[^>]*rel=["']canonical["'][^>]*href=["']https:\/\/plainhand\.adityapandya\.com\/?["']/i.test(siteHtml)
+      && !/<link\b[^>]*href=["']https:\/\/plainhand\.adityapandya\.com\/?["'][^>]*rel=["']canonical["']/i.test(siteHtml)) {
+    errors.push('Site HTML must include a canonical link for https://plainhand.adityapandya.com.');
   }
 
   const headers = await fs.readFile(path.join(siteDirectory, '_headers'), 'utf8').catch(() => '');

@@ -1,19 +1,19 @@
-# ![Asterism icon](./assets/asterism-app-icon.svg) Asterism
+# ![Plainhand icon](./assets/plainhand-app-icon.svg) Plainhand
 
-> Formerly Inkdown. The name comes from ⁂, three asterisks, the punctuation Markdown is built on.
+> Formerly Asterism, and before that Inkdown. A plain hand is clear, legible handwriting, and Plainhand is for plain text anyone can read raw. The mark is a manicule, the printer's pointing hand.
 
 A minimal, local Markdown reader and editor for the browser and macOS.
 
 Open a document to read it, then switch to Edit when you want to change it. The formatted and Markdown panes stay in sync, so you can also turn pasted rich text into clean Markdown. Find works in either view. No account or content upload.
 
-![Asterism macOS preview](./docs/assets/asterism-macos-preview.png)
+![Plainhand macOS preview](./docs/assets/plainhand-macos-preview.png)
 
 ## Download
 
 Download the Apple Silicon preview:
 
-- [Asterism-1.3.0-preview.3-arm64.dmg](https://github.com/aditya-pandya/asterism/releases/download/v1.3.0-preview.3/Asterism-1.3.0-preview.3-arm64.dmg)
-- [Asterism-1.3.0-preview.3-arm64.zip](https://github.com/aditya-pandya/asterism/releases/download/v1.3.0-preview.3/Asterism-1.3.0-preview.3-arm64.zip)
+- [Asterism-1.3.0-preview.3-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.3.0-preview.3/Asterism-1.3.0-preview.3-arm64.dmg)
+- [Asterism-1.3.0-preview.3-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.3.0-preview.3/Asterism-1.3.0-preview.3-arm64.zip)
 - Supported Macs: Apple Silicon only
 - Signature: ad-hoc signed, not signed with a Developer ID certificate, and not notarized
 
@@ -21,7 +21,7 @@ The v1.2.0 release predates the features described below. The preview has no Dev
 
 ### Why macOS warns you
 
-Asterism (formerly Inkdown) is a personal open-source project. The preview is ad-hoc signed, but it does not have a Developer ID signature or notarization. macOS Gatekeeper may show a warning the first time you open it.
+Plainhand (formerly Asterism, and before that Inkdown) is a personal open-source project. The preview is ad-hoc signed, but it does not have a Developer ID signature or notarization. macOS Gatekeeper may show a warning the first time you open it.
 
 The warning means macOS cannot verify a Developer ID identity for this build. Review the source and checks below before deciding whether to open it.
 
@@ -32,17 +32,17 @@ You do not have to take my word for it. Here is what you can check yourself:
 - The full source code is in this public repository under the MIT license.
 - It runs fully offline, with bundled libraries and local assets.
 - The page has a strict Content-Security-Policy with `connect-src 'none'`. You can see it in [index.html](./index.html). Remote images can still load, including images in a Markdown file or pasted rich text.
-- Recovery drafts stay in this app's local storage. Files you save go to the folder you choose, including a synced folder if you select one. Asterism itself does not upload the document.
+- Recovery drafts stay in this app's local storage. Files you save go to the folder you choose, including a synced folder if you select one. Plainhand itself does not upload the document.
 - You can skip the download and build it yourself from source with `npm install` and `npm run dist:mac` (see [Desktop Development](#desktop-development)).
 - You can also use the [browser version](#browser-version) and avoid the macOS warning entirely.
 
 ### How to open it
 
 1. Download `Asterism-1.3.0-preview.3-arm64.dmg` using the link above.
-2. Open the DMG and move Asterism to Applications.
-3. Control-click or right-click Asterism, choose Open, then confirm Open.
+2. Open the DMG and move Plainhand to Applications (the preview download is still named Asterism).
+3. Control-click or right-click Plainhand, choose Open, then confirm Open.
 
-If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Asterism.
+If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Plainhand.
 
 ## What It Does
 
@@ -61,15 +61,15 @@ If macOS still blocks it, open System Settings, go to Privacy & Security, and ch
 - Use formatting shortcuts, native document shortcuts, and smart Enter behavior for Markdown lists
 - Run fully offline with bundled libraries and local assets
 
-Before the first formatted edit, Asterism checks for common source-only syntax such as HTML comments and blocks (including `<details>`), link and footnote definitions, and YAML front matter outside code. It offers the Markdown pane or an explicit conversion choice, with the option to restore the original source during that session. This guard catches common cases, but it does not cover every construct. The Markdown pane preserves exact source; formatted editing is an explicit conversion and may rewrite other syntax. Turning Auto-save off stops new recovery snapshots but keeps the last snapshot until you clear saved data in Settings.
+Before the first formatted edit, Plainhand checks for common source-only syntax such as HTML comments and blocks (including `<details>`), link and footnote definitions, and YAML front matter outside code. It offers the Markdown pane or an explicit conversion choice, with the option to restore the original source during that session. This guard catches common cases, but it does not cover every construct. The Markdown pane preserves exact source; formatted editing is an explicit conversion and may rewrite other syntax. Turning Auto-save off stops new recovery snapshots but keeps the last snapshot until you clear saved data in Settings.
 
-On macOS, a recovered draft can offer **Reconnect file**. Choose the same file and Asterism reconnects only when its raw contents still match the saved recovery baseline. If they differ, use Save As to choose a destination. Reconnection is available for recovered Markdown drafts.
+On macOS, a recovered draft can offer **Reconnect file**. Choose the same file and Plainhand reconnects only when its raw contents still match the saved recovery baseline. If they differ, use Save As to choose a destination. Reconnection is available for recovered Markdown drafts.
 
 ## Browser Version
 
-You can also use Asterism as a static browser app:
+You can also use Plainhand as a static browser app:
 
-Open the hosted browser app at [asterism.adityapandya.com/app](https://asterism.adityapandya.com/app/), or run it locally:
+Open the hosted browser app at [plainhand.adityapandya.com/app](https://plainhand.adityapandya.com/app/), or run it locally:
 
 1. Clone or download this repository.
 2. Open [index.html](./index.html) in a modern browser.
@@ -77,8 +77,8 @@ Open the hosted browser app at [asterism.adityapandya.com/app](https://asterism.
 4. Read, edit, find, copy, or save. Supported browsers can save an opened Markdown file in place with conflict protection, use Save As, and link a folder for nearby images and links. Other browsers download a copy instead.
 
 ```bash
-git clone https://github.com/aditya-pandya/asterism.git
-cd asterism
+git clone https://github.com/aditya-pandya/plainhand.git
+cd plainhand
 open index.html
 ```
 
@@ -99,7 +99,7 @@ The build writes the app, DMG, and ZIP into `dist/`.
 
 ## Privacy
 
-Asterism keeps your content local. The packaged desktop app uses bundled JavaScript, CSS, icons, and syntax-highlighting assets instead of runtime CDN or web font loads.
+Plainhand keeps your content local. The packaged desktop app uses bundled JavaScript, CSS, icons, and syntax-highlighting assets instead of runtime CDN or web font loads.
 
 The app can open normal external links only when you explicitly click them. It does not send editor content to an external service.
 
@@ -112,7 +112,7 @@ The app can open normal external links only when you explicitly click them. It d
 - [electron/preload.js](./electron/preload.js) - desktop bridge
 - [scripts/after-pack.js](./scripts/after-pack.js) - macOS package metadata cleanup
 - [vendor/](./vendor) - bundled runtime libraries
-- [assets/asterism-mark.svg](./assets/asterism-mark.svg) - primary app mark
+- [assets/plainhand-mark.svg](./assets/plainhand-mark.svg) - primary app mark
 
 ## Release Notes
 

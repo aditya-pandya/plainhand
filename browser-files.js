@@ -1,7 +1,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  if (root) root.AsterismBrowserFiles = api;
+  if (root) root.PlainhandBrowserFiles = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const DOC_EXT = new Set(['md', 'markdown', 'txt', 'html', 'htm']);
   const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);

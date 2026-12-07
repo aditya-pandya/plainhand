@@ -1,4 +1,4 @@
-# Asterism core product audit
+# Plainhand core product audit
 
 11 November 2026. This audit describes the v1.3.0-preview.1 source in the current checkout. The v1.2.0 release predates these changes. Browser and Electron evidence is recorded separately from untested Tauri interaction.
 
@@ -6,7 +6,7 @@
 
 `state.markdown` is the document source. **Read** renders it without editing. **Edit** presents formatted and Markdown source panes for the same document. Opening Markdown begins in Read; importing HTML or plain text converts it to Markdown. Before the first formatted edit, a source-fidelity guard detects common source-only syntax, including HTML comments and raw HTML blocks, link and footnote definitions, and YAML front matter outside code. Users can stay in Markdown or explicitly convert, with the original source restorable during that session. Exact source remains available in the Markdown pane; formatted editing can rewrite syntax the guard does not recognize.
 
-This scope supports one local document at a time. Asterism does not need a vault, backlinks, plugins, AI writing, collaboration, or publishing integrations to meet its promise.
+This scope supports one local document at a time. Plainhand does not need a vault, backlinks, plugins, AI writing, collaboration, or publishing integrations to meet its promise.
 
 ## Current implementation
 
@@ -62,4 +62,4 @@ Verification for this pass: 25 unit tests and all five isolated Electron suites 
 
 ## Website
 
-The site is live over HTTPS at [asterism.adityapandya.com](https://asterism.adityapandya.com), with the browser app at [asterism.adityapandya.com/app](https://asterism.adityapandya.com/app/). The homepage and app use the same source. Chrome verification covered the homepage, editing, Read, and Find. Source-isolated layout checks passed at 720×560 for the app and 390×844 for the site. Visual FAQ review remains pending. Remote images referenced by documents may load.
+The site is live over HTTPS at [plainhand.adityapandya.com](https://plainhand.adityapandya.com), with the browser app at [plainhand.adityapandya.com/app](https://plainhand.adityapandya.com/app/). The homepage and app use the same source. Chrome verification covered the homepage, editing, Read, and Find. Source-isolated layout checks passed at 720×560 for the app and 390×844 for the site. Visual FAQ review remains pending. Remote images referenced by documents may load.

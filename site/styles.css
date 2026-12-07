@@ -45,7 +45,7 @@ a{color:inherit;text-underline-offset:.18em}
 
 .top{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px var(--pad);min-height:68px;mix-blend-mode:difference;color:#fff}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;font:800 21px/1 var(--ui);letter-spacing:-.03em}
-.brand svg{width:26px;height:26px;flex:none}
+.brand svg{width:40px;height:25px;flex:none}
 .top nav{display:flex;align-items:center;gap:4px}
 .top nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;text-decoration:none;font:600 15px/1 var(--ui);white-space:nowrap}
 .top nav a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
@@ -96,13 +96,13 @@ a{color:inherit;text-underline-offset:.18em}
 .c .r{font-size:var(--fs);opacity:calc((var(--e) - .35)*2.2);color:#fff}
 .c.mk{transform:translate(calc(var(--rx)*1px*var(--e)),calc(var(--ry)*1px*var(--e))) rotate(calc(var(--rot)*8deg*var(--e))) scale(calc(1 - .85*var(--e)))}
 .c.mk .m{opacity:calc(1 - var(--e)*1.4)}
-.c.mg{transform:translate(calc(var(--dx)*1px*var(--e)),calc(var(--dy)*1px*var(--e))) scale(calc(1 - .5*var(--e)))}
-.c.mg .m{opacity:calc(1 - var(--e)*1.2)}
 .k-h .m,.k-e .m,.k-l .m,.k-q .m,.k-c .m,.k-k .m,.k-x .m{color:var(--A)}
-.c .r.bl,.c .r.hrs,.c .r.st-l{color:var(--A)}
+.c .r.bl,.c .r.st-l{color:var(--A)}
 .deco{position:absolute;opacity:var(--e);pointer-events:none}
 .deco.cb{border:1px solid #fff}
 .deco.rl{height:1px;background:#fff}.deco.rl.hd{height:2px}
+/* the manicule is stroked on by the same wave that sets the page (pathLength is 1 on every stroke) */
+.deco.man{aspect-ratio:630/390;height:auto;opacity:1;overflow:visible;color:var(--A);stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e));fill:none}
 
 /* read-state faces (shared by measuring ghosts and flying glyphs; optical size pinned so both match) */
 .rs-h{font-family:var(--serif)}
@@ -133,9 +133,6 @@ a{color:inherit;text-underline-offset:.18em}
 .g-read .rh-star{grid-column:2;grid-row:1/3;position:relative;height:0;font:800 var(--sf)/1 var(--ui)}
 .g-read .rh-lanes{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--gap);align-items:start}
 .g-read .lane{min-width:0}
-.g-read .b-hr.sm{position:relative;font-size:calc(var(--rp)*2.6);height:1em;width:1.2em;margin:.2em 0 .5em}
-.ghost .hrs{position:absolute}
-.ghost .hrs1{left:.32em;top:-.23em}.ghost .hrs2{left:0;top:.325em}.ghost .hrs3{left:.64em;top:.325em}
 .g-read .b-h.lv1:not(.rh-head){font-size:calc(var(--lede)*1.5);line-height:1;margin:.2em 0 .3em}
 .g-read .b-h.lv2,.g-read .b-h.lv3,.g-read .b-h.lv4,.g-read .b-h.lv5,.g-read .b-h.lv6{font:italic 300 calc(var(--lede)*1.1)/1.05 var(--serif);letter-spacing:-.01em;margin:0 0 .4em}
 .g-read .b-h.lv3,.g-read .b-h.lv4,.g-read .b-h.lv5,.g-read .b-h.lv6{font-size:calc(var(--lede)*.9)}
@@ -196,25 +193,24 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 
 
 /* ======================================================================
-   Hero additions: the ⁂ settles once after landing; the toolbar hands off on scroll
+   Hero additions: the manicule points once after landing; the toolbar hands off on scroll
    ====================================================================== */
-.stage.settled .c .r.hrs{transform-origin:45% 55%;animation:star-settle .72s var(--ease-spring) both}
-.stage.settled .c .r.hrs2{animation-delay:.07s}.stage.settled .c .r.hrs3{animation-delay:.14s}
-@keyframes star-settle{0%{transform:none}40%{transform:scale(1.09) rotate(16deg)}100%{transform:none}}
+.stage.settled .deco.man{animation:point .72s var(--ease-spring) both}
+@keyframes point{0%{transform:none}40%{transform:translateX(4%)}100%{transform:none}}
 @supports (animation-timeline:scroll()){
   .controls{animation:hand-off linear both;animation-timeline:scroll(root);animation-range:0 40vh}
   @keyframes hand-off{to{opacity:0;transform:translateY(12px)}}
 }
 
 /* ======================================================================
-   Fixed bar: appears once the hero is gone; its ⁂ turns with page progress
+   Fixed bar: appears once the hero is gone; its manicule nudges toward the page as you scroll
    ====================================================================== */
 .bar{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:clamp(12px,3vw,40px);height:58px;padding:0 var(--pad);
   background:var(--t-bg);color:var(--t-ink);box-shadow:0 1px 0 var(--t-line);
   transform:translateY(-101%);transition:transform .42s var(--ease-out-expo),background-color .3s var(--ease-out),color .3s var(--ease-out);pointer-events:none}
 .bar.show{transform:none;pointer-events:auto}
 .bar-brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;font:800 19px/1 var(--ui);letter-spacing:-.03em}
-.bar-mark{width:22px;height:22px;color:var(--t-accent)}
+.bar-mark{width:34px;height:21px;color:var(--t-accent)}
 .bar nav{display:flex;gap:4px;margin-left:auto}
 .bar nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;text-decoration:none;font:600 14.5px/1 var(--ui);color:var(--t-ink2);transition:color .16s var(--ease-out)}
 .bar nav a:hover,.bar nav a.on{color:var(--t-ink)}
@@ -223,8 +219,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .bar-go:hover .arr{transform:translateX(3px)}
 .bar :focus-visible{outline-color:var(--t-accent)}
 @supports (animation-timeline:scroll()){
-  .bar-mark{animation:turn linear both;animation-timeline:scroll(root)}
-  @keyframes turn{to{transform:rotate(240deg)}}
+  .bar-mark{animation:nudge linear both;animation-timeline:scroll(root)}
+  @keyframes nudge{to{transform:translateX(4px)}}
 }
 
 /* ======================================================================
@@ -379,13 +375,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .close{position:relative;isolation:isolate;overflow:clip;background:#f0e8dd;color:#0f1722;min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(28px,5vh,64px);padding:clamp(96px,12vh,140px) var(--pad) clamp(64px,8vh,104px)}
 .close-night{position:absolute;inset:0;z-index:0;background:#0f1722;clip-path:polygon(0 0,0 0,0 0)}
 :root:not(.js) .close-night{clip-path:none}
-.close-stars{--e:1;--sf2:clamp(130px,min(30vh,44vw),340px);position:relative;z-index:1;flex:none;width:calc(var(--sf2)*1.3);height:calc(var(--sf2)*1.05);
-  font:800 var(--sf2)/1 var(--ui);color:#fff;mix-blend-mode:difference;pointer-events:none}
-.cs{position:absolute;left:0;top:0;line-height:1;transform-origin:0 0;
-  transform:translate(calc((var(--x0) + (var(--x1) - var(--x0))*var(--e))*1em),calc((var(--y0) + (var(--y1) - var(--y0))*var(--e))*1em)) scale(calc(.16 + .84*var(--e))) rotate(calc((1 - var(--e))*-90deg))}
-.cs1{--x0:.42;--y0:.9;--x1:.35;--y1:-.08}
-.cs2{--x0:.52;--y0:.9;--x1:.03;--y1:.46}
-.cs3{--x0:.62;--y0:.9;--x1:.67;--y1:.46}
+.close-stars{--e:1;--hw:clamp(150px,min(36vh,52vw),400px);position:relative;z-index:1;flex:none;width:var(--hw);color:#fff;mix-blend-mode:difference;pointer-events:none}
+.close-hand{display:block;width:100%;aspect-ratio:630/390;height:auto;overflow:visible;fill:none;stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e));transform:translateX(calc((1 - var(--e))*-14%))}
 .close-copy{position:relative;text-align:center}
 .close h2{margin:0 auto;max-width:14em;font:800 clamp(40px,6vw,96px)/.94 var(--ui);letter-spacing:-.045em;color:#fff;mix-blend-mode:difference;text-wrap:balance}
 .close h2 em{color:inherit;font-weight:260}
@@ -439,7 +430,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 @media (prefers-reduced-motion:reduce){
   .doc,.arr,.bar,.window,.reveal,.sw-page,.btn::before{transition:none!important}
   .js .window,.js .reveal{opacity:1;transform:none}
-  .stage.settled .c .r.hrs,.controls,.bar-mark,.verbs li,.verbs .verb,.win-out .fresh{animation:none!important}
+  .stage.settled .deco.man,.controls,.bar-mark,.verbs li,.verbs .verb,.win-out .fresh{animation:none!important}
   .js .csp-line{clip-path:none;animation:none!important}.js .csp-line::after{display:none}
   .csp-none{background-size:100% .07em}
 }

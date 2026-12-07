@@ -3,7 +3,7 @@
 @font-face { font-family: "Hanken Grotesk"; src: url("assets/fonts/hanken-grotesk-latin.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/bricolage-grotesque-latin.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
 
-/* Asterism app: the page from the site, made quiet. Colour and display type live at the edges
+/* Plainhand app: the page from the site, made quiet. Colour and display type live at the edges
    (wordmark, empty state, settings), never in the writing surface. */
 :root {
     color-scheme: light;
@@ -330,12 +330,12 @@ kbd {
     line-height: 1;
 }
 
-::highlight(asterism-find) {
+::highlight(plainhand-find) {
     background: var(--find-bg);
     color: var(--find-ink);
 }
 
-::highlight(asterism-find-active) {
+::highlight(plainhand-find-active) {
     background: var(--find-active-bg);
     color: var(--find-active-ink);
 }
@@ -404,15 +404,19 @@ kbd {
 }
 
 .wordmark-glyph {
-    width: 17px;
+    width: 28px;
     height: 17px;
     color: var(--accent-primary);
-    stroke-width: 5.5;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 52;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     transition: transform var(--t-5) var(--ease-spring);
 }
 
 .wordmark:hover .wordmark-glyph {
-    transform: rotate(60deg);
+    transform: translateX(2px);
 }
 
 .doc-name {
@@ -1019,14 +1023,18 @@ kbd {
     to { opacity: 1; transform: none; }
 }
 
-/* The mark is drawn once, star by star. */
+/* The mark is drawn once, stroke by stroke. */
 .empty-mark {
     display: block;
-    width: 56px;
+    width: 90px;
     height: 56px;
     margin: 0 0 26px -2px;
     color: var(--accent-primary);
-    stroke-width: 5;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 44;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .empty-state.is-entering > .empty-mark {
@@ -1039,7 +1047,6 @@ kbd {
 }
 
 .empty-state.is-entering .empty-mark .star-2 { animation-delay: 120ms; }
-.empty-state.is-entering .empty-mark .star-3 { animation-delay: 240ms; }
 
 @keyframes draw-star {
     from { stroke-dashoffset: 1; opacity: 0.2; }
@@ -1821,7 +1828,7 @@ kbd {
     border-radius: 6px;
 }
 
-/* A thematic break is set as the product's own mark: ⁂ */
+/* A thematic break is set as the product's own mark, a manicule pointing right */
 .prose hr {
     height: auto;
     margin: 2.2em 0;
@@ -1831,10 +1838,13 @@ kbd {
 }
 
 .prose hr::after {
-    content: "\2042";
-    font-family: var(--font-display);
-    font-size: 1.7em;
-    line-height: 1;
+    content: "";
+    display: inline-block;
+    width: 1.9em;
+    aspect-ratio: 630 / 390;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22203%20332%20630%20390%22%3E%3Cg fill=%22none%22 stroke=%22%23000%22 stroke-width=%2256%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652%22/%3E%3Cpath d=%22M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .prose table {
@@ -2054,7 +2064,7 @@ kbd {
     }
 
     .empty-mark {
-        width: 36px;
+        width: 58px;
         height: 36px;
         margin-bottom: 14px;
     }

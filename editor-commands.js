@@ -186,4 +186,4 @@ function replaceRange(text, start, end, replacement) { return text.slice(0, star
 function result(markdown, selectionStart, selectionEnd) { return { markdown, selectionStart, selectionEnd }; }
 const api = { applyCommand };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
-if (typeof window !== 'undefined') window.AsterismCommands = api;
+if (typeof window !== 'undefined') window.PlainhandCommands = api;

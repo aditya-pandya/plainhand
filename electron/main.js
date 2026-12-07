@@ -2,6 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, shell } = require('electron');
 const pkg = require('../package.json');
+const { resolveUserDataPath } = require('./user-data');
 const isMac = process.platform === 'darwin';
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:', 'mailto:']);
 const ALLOWED_RENDERER_PERMISSIONS = new Set(['clipboard-read']);
@@ -42,7 +43,7 @@ function authorizeDocumentPath(filePath) {
 
 function resolveRelativePath(baseFilePath, reference) {
   if (typeof baseFilePath !== 'string' || !openedDocumentPaths.has(path.resolve(baseFilePath))) {
-    throw new Error('Open the document in Asterism before following local links');
+    throw new Error('Open the document in Plainhand before following local links');
   }
   if (typeof reference !== 'string') throw new TypeError('Local link must be text');
   const rawPath = reference.trim().split(/[?#]/, 1)[0];
@@ -70,11 +71,11 @@ function imageMimeType(filePath, data) {
 }
 
 // Saved documents and settings live in the renderer's local storage inside the
-// userData folder. Electron names that folder after the app, so an existing
-// install keeps using the folder it created while the app was called Inkdown.
-const LEGACY_USER_DATA = path.join(app.getPath('appData'), 'Inkdown');
-if (require('node:fs').existsSync(LEGACY_USER_DATA)) {
-  app.setPath('userData', LEGACY_USER_DATA);
+// userData folder. Reuse an existing Inkdown folder, then an existing Asterism
+// folder, so a rename never orphans saved drafts (see electron/user-data.js).
+const legacyUserData = resolveUserDataPath(app.getPath('appData'));
+if (legacyUserData) {
+  app.setPath('userData', legacyUserData);
 }
 
 function getPrimaryWindow() {
@@ -434,7 +435,7 @@ function registerIpcHandlers() {
   ipcMain.handle('desktop:write-file', async (_event, options = {}) => {
     const { filePath, content, expectedContent, force = false } = options;
     if (typeof filePath !== 'string' || !writableMarkdownPaths.has(path.resolve(filePath))) {
-      throw new Error('The file must be opened or saved in Asterism first');
+      throw new Error('The file must be opened or saved in Plainhand first');
     }
     if (typeof content !== 'string') throw new TypeError('File content must be text');
     if (force !== true) {

@@ -9,7 +9,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-ui-polish-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-ui-polish-'));
 app.setPath('userData', profile);
 app.on('window-all-closed', () => {});
 const isMac = process.platform === 'darwin';
@@ -98,9 +98,9 @@ async function main() {
         assert.equal(pageState.palette, 'dark-midnight', `${name} capture should use Midnight palette`);
       }
       const image = await win.webContents.capturePage();
-      fs.writeFileSync(path.join(os.tmpdir(), `asterism-qa-${name}.png`), image.toPNG());
+      fs.writeFileSync(path.join(os.tmpdir(), `plainhand-qa-${name}.png`), image.toPNG());
     }
-    const visualFixture = '# Asterism UI Preview\n\n## Editing\n\nA clear Markdown editing surface.\n\n## Reading\n\nA formatted Reader section for theme review.\n\n## Themes\n\nPaper, Sage, and Midnight are available.';
+    const visualFixture = '# Plainhand UI Preview\n\n## Editing\n\nA clear Markdown editing surface.\n\n## Reading\n\nA formatted Reader section for theme review.\n\n## Themes\n\nPaper, Sage, and Midnight are available.';
     await evaluate(win, `setDocumentFromMarkdown(${JSON.stringify(visualFixture)}); setPreference('appearance', 'light'); setPreference('lightTheme', 'paper'); closeReader();`);
     await evaluate(win, `new Promise(resolve => setTimeout(resolve, 320))`);
     await capture('edit-paper');

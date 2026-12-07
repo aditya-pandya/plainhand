@@ -1,10 +1,10 @@
-/* Asterism concept: real Markdown characters travel from source to typeset page, and the paper follows the wave.
+/* Plainhand site hero: real Markdown characters travel from source to typeset page, and the paper follows the wave.
    Parsing uses the vendored marked lexer. Output is built only with createElement/textContent. */
 (function () {
   'use strict';
   var root = document.documentElement;
   var DEFAULT_MD = [
-    '# Asterism',
+    '# Plainhand',
     '',
     'A **local** Markdown reader and editor for the browser and Apple Silicon Macs, with a *source* pane that stays in sync.',
     '',
@@ -39,6 +39,7 @@
   var editArea = document.getElementById('editArea');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   var W_WIN = 0.32;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
 
   /* ---------- Markdown -> flat blocks of characters ---------- */
   function ch(c, o) { var r = { ch: c }; for (var k in o) r[k] = o[k]; return r; }
@@ -138,12 +139,8 @@
           });
           return;
         case 'hr':
-          var k = 0;
-          Array.from(t.raw.replace(/\s+$/, '')).forEach(function (c) {
-            if (/\s/.test(c)) { chars.push(ch(c, { mark: true, kind: 'x' })); return; }
-            k++;
-            chars.push(ch(c, { mark: true, kind: 'x', rg: k <= 3 ? '*' : null, hrs: Math.min(k, 3), merge: k > 3 }));
-          });
+          /* the thematic break is the last mark to leave the source; the manicule is drawn where it lands */
+          Array.from(t.raw.replace(/\s+$/, '')).forEach(function (c) { chars.push(ch(c, { mark: true, kind: 'x' })); });
           blocks.push({ type: 'hr', chars: chars }); return;
         default:
           text((t.raw || '').replace(/\s+$/, ''), {}, chars);
@@ -168,7 +165,6 @@
     if (b.lede) s += ' rs-lede';
     if (c.st) for (var k in c.st) s += ' st-' + k;
     if (c.bullet) s += ' bl';
-    if (c.hrs) s += ' hrs hrs' + c.hrs;
     return s;
   }
   function readText(c) { return c.mark ? (c.rg || '') : c.nl && !c.keepnl ? ' ' : c.ch; }
@@ -229,7 +225,7 @@
     var SW = Math.max(stage.offsetWidth, 1), SH = Math.max(stage.offsetHeight, 1), ox = spread.offsetLeft, oy = spread.offsetTop;
     var fsSrc = parseFloat(getComputedStyle(gs.g).fontSize) || 14;
     var frag = document.createDocumentFragment(), decoFrag = document.createDocumentFragment();
-    var idx = 0, stars = {}, items = [], decos = [];
+    var idx = 0, items = [], decos = [];
     blocks.forEach(function (b, bi) {
       var firstT = null, gdiv = gr.divs[bi];
       b.chars.forEach(function (c) {
@@ -237,16 +233,14 @@
         var ps = pos(sSpan), xs = ps[0], ys = ps[1];
         var t = ((xs + ox) / SW + (ys + oy) / SH) / 2;
         if (firstT === null) firstT = t;
-        if (c.hrs && !c.merge) stars[c.hrs] = i;
         var dx = 0, dy = 0, s = 1, hidden = !readText(c);
-        if (c.merge && stars[3] != null) { rSpan = gr.spans[stars[3]]; hidden = false; }
         if (!hidden) {
           var pr = pos(rSpan);
           dx = pr[0] - xs; dy = pr[1] - ys;
           s = (parseFloat(getComputedStyle(rSpan).fontSize) || fsSrc) / fsSrc;
         }
         if (c.nl || /^\s$/.test(c.ch)) return;
-        var e = el('span', 'c' + (c.mark && !c.rg ? ' mk' : '') + (c.merge ? ' mg' : '') + (c.kind ? ' k-' + c.kind : ''));
+        var e = el('span', 'c' + (c.mark && !c.rg ? ' mk' : '') + (c.kind ? ' k-' + c.kind : ''));
         e.style.cssText = 'left:' + r2(xs) + 'px;top:' + r2(ys) + 'px;--dx:' + r2(dx) + ';--dy:' + r2(dy) + ';--s:' + r2(s) +
           ';--rot:' + r2((rnd(i, 1) - .5) * 60) + ';--lift:' + r2(18 + rnd(i, 2) * 70) +
           ';--rx:' + r2((rnd(i, 3) - .5) * 90) + ';--ry:' + r2(-40 - rnd(i, 4) * 90);
@@ -254,6 +248,15 @@
         if (!c.mark || c.rg) { var r = el('i', 'r ' + rsClass(b, c)); r.textContent = c.mark ? c.rg : c.ch; e.appendChild(r); }
         frag.appendChild(e); items.push({ e: e, t: t });
       });
+      if (b.role === 'star' && gdiv) {
+        /* the manicule: drawn stroke by stroke as the wave arrives, in the slot the star used to take */
+        var pm = pos(gdiv), mw = gdiv.offsetWidth, hand = document.createElementNS(SVG_NS, 'svg');
+        hand.setAttribute('class', 'deco man'); 
+        hand.setAttribute('aria-hidden', 'true'); hand.setAttribute('focusable', 'false');
+        var use = document.createElementNS(SVG_NS, 'use'); use.setAttribute('href', '#ph-hand'); hand.appendChild(use);
+        hand.style.cssText = 'left:' + r2(pm[0]) + 'px;top:' + r2(pm[1]) + 'px;width:' + r2(mw) + 'px;';
+        decoFrag.appendChild(hand); decos.push({ e: hand, t: firstT || 0 });
+      }
       if ((b.type === 'code' || (b.type === 'tr' && !b.delim)) && gdiv) {
         var pb = pos(gdiv), dc = el('div', b.type === 'code' ? 'deco cb' : 'deco rl' + (b.head ? ' hd' : ''));
         dc.style.cssText = 'left:' + r2(pb[0]) + 'px;top:' + r2(pb[1] + (b.type === 'code' ? 0 : gdiv.offsetHeight - 1)) + 'px;width:' + r2(gdiv.offsetWidth) + 'px;' +
@@ -301,7 +304,7 @@
     btnSrc.classList.toggle('on', p < .5); btnRead.classList.toggle('on', p >= .5);
   }
 
-  /* once the page lands, the ⁂ settles with a single overshoot */
+  /* once the page lands, the hand makes one small pointing nudge */
   function settle(on) {
     stage.classList.remove('settled');
     if (on && !reduce.matches) { void stage.offsetWidth; stage.classList.add('settled'); }

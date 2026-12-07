@@ -7,10 +7,10 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-dark-themes-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-dark-themes-'));
 const screenshots = '/private/tmp';
 const fixture = [
-  '# Asterism dark palette review', '', '## Contrast check', '',
+  '# Plainhand dark palette review', '', '## Contrast check', '',
   'A [contrast link](https://example.test) beside normal contrast text.', '',
   'A second contrast sentence tests normal and active Find highlights.', '',
   '```js', 'const marker = "contrast";', '```', ''
@@ -114,11 +114,11 @@ async function main() {
         input.value = ${JSON.stringify(query)}; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       await waitForPaint();
       return evaluate(win, `({ count: document.getElementById('findCount').textContent,
-        normal: Boolean(CSS.highlights?.get('asterism-find')),
-        active: Boolean(CSS.highlights?.get('asterism-find-active')),
-        normalStyle: (() => { const s = getComputedStyle(document.getElementById('readerContent'), '::highlight(asterism-find)');
+        normal: Boolean(CSS.highlights?.get('plainhand-find')),
+        active: Boolean(CSS.highlights?.get('plainhand-find-active')),
+        normalStyle: (() => { const s = getComputedStyle(document.getElementById('readerContent'), '::highlight(plainhand-find)');
           return { color: s.color, background: s.backgroundColor }; })(),
-        activeStyle: (() => { const s = getComputedStyle(document.getElementById('readerContent'), '::highlight(asterism-find-active)');
+        activeStyle: (() => { const s = getComputedStyle(document.getElementById('readerContent'), '::highlight(plainhand-find-active)');
           return { color: s.color, background: s.backgroundColor }; })() })`);
     }
 
@@ -180,7 +180,7 @@ async function main() {
     async function capture(theme, view) {
       await waitForPaint();
       const image = await win.webContents.capturePage();
-      fs.writeFileSync(path.join(screenshots, `asterism-dark-${theme}-${view}.png`), image.toPNG());
+      fs.writeFileSync(path.join(screenshots, `plainhand-dark-${theme}-${view}.png`), image.toPNG());
     }
 
     for (const theme of ['midnight', 'onyx', 'ember']) {
