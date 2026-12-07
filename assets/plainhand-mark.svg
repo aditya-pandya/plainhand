@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="plainhand-mark-title">
+  <title id="plainhand-mark-title">Plainhand mark</title>
+  <g transform="translate(32 32) scale(.083333) translate(-512 -514)" fill="none" stroke="currentColor" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M385 314H742a50 50 0 0 1 0 100H614a50 50 0 0 1 0 100H555a50 50 0 0 1 0 100H493a50 50 0 0 1 0 100H385c-88 0-153-65-153-153v-94c0-88 65-153 153-153Z"/>
+    <path d="M350 318c7 54 36 88 79 94 27 4 45 21 45 46 0 26-20 46-46 46h-40M614 514h-47M555 614H430"/>
+  </g>
+</svg>

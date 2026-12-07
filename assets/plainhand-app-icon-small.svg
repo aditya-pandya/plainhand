@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="small-title small-desc">
+  <title id="small-title">Plainhand app icon</title>
+  <desc id="small-desc">A simplified light printer’s hand pointing right on a near-black rounded square.</desc>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#1C1C1A"/>
+  <g fill="none" stroke="#F3F2EE" stroke-width="68" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M390 312H744a64 64 0 0 1 0 128H594a68 68 0 0 1 0 136H520a68 68 0 0 1 0 136H390c-94 0-162-68-162-162v-76c0-94 68-162 162-162Z"/>
+    <path d="M342 319c6 60 32 99 76 110 22 5 36 21 36 42 0 24-19 42-43 42h-26"/>
+  </g>
+</svg>

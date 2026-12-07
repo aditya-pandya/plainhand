@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Permissions for the Asterism desktop window","local":true,"windows":["main"],"permissions":["core:default","core:event:default","core:window:allow-start-dragging","dialog:default","fs:allow-read-text-file","fs:allow-write-text-file"]}}
+{"default":{"identifier":"default","description":"Permissions for the Plainhand desktop window","local":true,"windows":["main"],"permissions":["core:default","core:event:default","core:window:allow-start-dragging","dialog:default","fs:allow-read-text-file","fs:allow-write-text-file"]}}

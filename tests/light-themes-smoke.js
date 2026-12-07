@@ -7,7 +7,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-light-themes-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-light-themes-'));
 const fixture = '# Light palette review\n\nBody text with a [contrast link](https://example.test) and **Markdown markers**.\n';
 app.setPath('userData', profile);
 app.on('window-all-closed', () => {});

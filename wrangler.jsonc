@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "asterism-site",
+  "name": "plainhand-site",
   "compatibility_date": "2026-11-11",
   "workers_dev": true,
   "assets": {
@@ -9,7 +9,7 @@
   },
   "routes": [
     {
-      "pattern": "asterism.adityapandya.com",
+      "pattern": "plainhand.adityapandya.com",
       "custom_domain": true
     }
   ]

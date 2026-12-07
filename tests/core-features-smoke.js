@@ -8,7 +8,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-core-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-core-'));
 app.setPath('userData', profile);
 app.on('window-all-closed', () => {});
 const isMac = process.platform === 'darwin';

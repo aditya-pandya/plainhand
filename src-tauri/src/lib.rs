@@ -84,7 +84,7 @@ fn resolve_relative_path(
 ) -> Result<PathBuf, String> {
     let base = Path::new(base_file_path);
     if !state.opened_document_paths.lock().unwrap().contains(base) {
-        return Err("Open the document in Asterism before following local links".into());
+        return Err("Open the document in Plainhand before following local links".into());
     }
     let raw_path = reference.trim().split(['?', '#']).next().unwrap_or("");
     let relative = percent_encoding::percent_decode_str(raw_path)
@@ -262,7 +262,7 @@ fn write_document(
 ) -> Result<bool, String> {
     let path = Path::new(&file_path);
     if !state.writable_markdown_paths.lock().unwrap().contains(path) {
-        return Err("The file must be opened or saved in Asterism first".into());
+        return Err("The file must be opened or saved in Plainhand first".into());
     }
     if !force {
         let expected =
@@ -418,7 +418,7 @@ fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .accelerator("CmdOrCtrl+-")
         .build(app)?;
 
-    let app_menu = SubmenuBuilder::new(app, "Asterism")
+    let app_menu = SubmenuBuilder::new(app, "Plainhand")
         .about(None)
         .separator()
         .item(&settings)
@@ -589,7 +589,7 @@ pub fn run() {
             app.set_menu(build_menu(app)?)?;
 
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Asterism")
+                .title("Plainhand")
                 .inner_size(1440.0, 960.0)
                 .min_inner_size(720.0, 560.0)
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -638,7 +638,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building Asterism")
+        .expect("error while building Plainhand")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let state = app.state::<DesktopBridgeState>();
@@ -663,7 +663,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let folder =
-            std::env::temp_dir().join(format!("asterism-native-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("plainhand-native-{}-{nonce}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         folder
     }

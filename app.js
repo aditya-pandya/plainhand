@@ -169,7 +169,7 @@ let savedDataTimer = null;
 let toastTimer = null;
 const localImageCache = new Map();
 // Browser file access (File System Access API). Handles live only in memory and are never persisted.
-const browserFiles = !window.desktopBridge && window.AsterismBrowserFiles?.create ? window.AsterismBrowserFiles.create() : null;
+const browserFiles = !window.desktopBridge && window.PlainhandBrowserFiles?.create ? window.PlainhandBrowserFiles.create() : null;
 let browserDocument = null;
 let undoBrowserDocument = null;
 let browserFolderLinked = false;
@@ -812,7 +812,7 @@ function renderDocName() {
     elements.docName.textContent = state.currentFileName + (state.recoveredDocument ? ' (recovered)' : state.currentFilePath &&
         (state.markdown !== state.lastSavedMarkdown || state.fileConflict) ? ' •' : '');
     elements.docName.hidden = !state.currentFileName;
-    document.title = state.currentFileName ? `${state.currentFileName} · Asterism` : 'Asterism';
+    document.title = state.currentFileName ? `${state.currentFileName} · Plainhand` : 'Plainhand';
     const savesToSource = Boolean(state.currentFilePath && state.currentFileKind === 'markdown');
     elements.downloadButton.title = savesToSource ? 'Save  ⌘S' : 'Save as .md  ⌘S';
     elements.downloadButton.setAttribute('aria-label', savesToSource ? 'Save file' : 'Save Markdown');
@@ -837,7 +837,7 @@ function renderStatusHint() {
             : 'Recovered draft · Save As to keep it';
     } else if (state.fileConflict) {
         saveState = 'warning';
-        elements.hintText.textContent = 'File changed outside Asterism · Save to resolve';
+        elements.hintText.textContent = 'File changed outside Plainhand · Save to resolve';
     } else if (state.currentFilePath && state.currentFileKind !== 'markdown') {
         saveState = 'unsaved';
         elements.hintText.textContent = 'Imported document · save as Markdown to keep edits';
@@ -1289,8 +1289,8 @@ function toggleReader() {
 }
 
 function clearFindHighlights() {
-    window.CSS?.highlights?.delete('asterism-find');
-    window.CSS?.highlights?.delete('asterism-find-active');
+    window.CSS?.highlights?.delete('plainhand-find');
+    window.CSS?.highlights?.delete('plainhand-find-active');
 }
 
 function clearReplacementUndo() {
@@ -1390,10 +1390,10 @@ function paintFind({ scroll = false } = {}) {
         const first = Math.max(0, state.findIndex - MAX_VISIBLE_FIND_HIGHLIGHTS / 2);
         const visible = state.findMatches.slice(first, first + MAX_VISIBLE_FIND_HIGHLIGHTS);
         const all = visible.map((match) => state.findRangeAt?.(match.start, match.end)).filter(Boolean);
-        if (all.length) window.CSS.highlights.set('asterism-find', new window.Highlight(...all));
+        if (all.length) window.CSS.highlights.set('plainhand-find', new window.Highlight(...all));
         const activeMatch = state.findMatches[state.findIndex];
         const active = activeMatch && state.findRangeAt?.(activeMatch.start, activeMatch.end);
-        if (active) window.CSS.highlights.set('asterism-find-active', new window.Highlight(active));
+        if (active) window.CSS.highlights.set('plainhand-find-active', new window.Highlight(active));
     }
     if (scroll) scrollToFindMatch();
 }
@@ -1809,7 +1809,7 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
                     announce('That file is no longer available · use Save As');
                     return true;
                 }
-                const message = 'This file changed outside Asterism. Overwrite the disk version with your current document?';
+                const message = 'This file changed outside Plainhand. Overwrite the disk version with your current document?';
                 if (!window.confirm(message)) {
                     queuedSave = null;
                     announce('File not saved');
@@ -1878,7 +1878,7 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
                 state.fileConflict = true;
                 renderDocName();
                 renderStatusHint();
-                if (!window.confirm('This file changed outside Asterism. Overwrite the disk version with your current document?')) {
+                if (!window.confirm('This file changed outside Plainhand. Overwrite the disk version with your current document?')) {
                     queuedSave = null;
                     announce('File not saved');
                     return;
@@ -2321,7 +2321,7 @@ function applySourceEdit(text, out) {
 }
 
 function runSourceCommand(id, { quiet = false } = {}) {
-    const api = window.AsterismCommands;
+    const api = window.PlainhandCommands;
     const command = { quote: 'blockquote', rule: '' }[id] ?? id;
     if (!api?.applyCommand || !command) {
         if (!quiet) announce('That formatting is not available in Markdown');

@@ -1,17 +1,17 @@
 {
-  "name": "asterism",
-  "productName": "Asterism",
+  "name": "plainhand",
+  "productName": "Plainhand",
   "version": "1.3.0-preview.3",
   "description": "A minimal, local Markdown reader and editor with rich text conversion for browser and macOS.",
   "author": "Aditya Pandya",
   "license": "MIT",
-  "homepage": "https://github.com/aditya-pandya/asterism",
+  "homepage": "https://github.com/aditya-pandya/plainhand",
   "repository": {
     "type": "git",
-    "url": "https://github.com/aditya-pandya/asterism.git"
+    "url": "https://github.com/aditya-pandya/plainhand.git"
   },
   "bugs": {
-    "url": "https://github.com/aditya-pandya/asterism/issues"
+    "url": "https://github.com/aditya-pandya/plainhand/issues"
   },
   "main": "electron/main.js",
   "scripts": {
@@ -27,7 +27,7 @@
   },
   "build": {
     "appId": "com.apandya.inkdown",
-    "productName": "Asterism",
+    "productName": "Plainhand",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "afterPack": "scripts/after-pack.js",
     "files": [

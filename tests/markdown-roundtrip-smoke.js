@@ -7,7 +7,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-roundtrip-')));
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-roundtrip-')));
 app.on('window-all-closed', () => {});
 
 const source = [

@@ -7,7 +7,7 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const repoRoot = path.resolve(__dirname, '..');
-const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'asterism-recovery-'));
+const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-recovery-'));
 const sourcePath = path.join(profilePath, 'notes.md');
 const baseline = '# Original\r\n\r\nDisk source with CRLF.\r\n';
 const draft = '# Recovered draft\n\nKeep these edits intact.\n';

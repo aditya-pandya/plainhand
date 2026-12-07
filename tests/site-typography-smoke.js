@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 const site = path.resolve(process.argv[2] || path.join(__dirname, '../site'));
-const artifacts = path.resolve(process.argv[3] || '/private/tmp/asterism-site-typography');
+const artifacts = path.resolve(process.argv[3] || '/private/tmp/plainhand-site-typography');
 // Ephemeral Chromium session: no persistent cookies, cache, or application state.
 app.on('window-all-closed', () => {});
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
