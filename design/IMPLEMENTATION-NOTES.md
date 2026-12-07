@@ -53,3 +53,12 @@ Goal: keep Paper's quiet look but make every action findable without prior knowl
 - Data safety: saved-data keys (`inkdown.*`, `inkdown_content`, `inkdown_settings`) and the bundle ID `com.apandya.inkdown` are unchanged. `electron/user-data.js` pins userData to an existing `Inkdown` folder, else an existing `Asterism` folder, else Electron's default (`Plainhand`). Covered by `tests/user-data.test.js`.
 - Session-only CSS highlight names are now `plainhand-find` and `plainhand-find-active`. The Rust crate is `plainhand` (lib `plainhand_lib`).
 - Site: the closing `***` of the hero document now resolves into the manicule, stroked on by the same wave that sets the page. Hosting: `plainhand-site` at plainhand.adityapandya.com (not deployed).
+
+## Loop mark (1.4.0-preview.2)
+
+- Replaced the manicule with concept C2, a single looped pen stroke (picked from `design/logo-concepts/`). It is one open path with round caps, so it can be written on with `stroke-dashoffset`. Review sheet: `design/loop-review.png`.
+- Two weights from the same centreline: `assets/plainhand-app-icon.svg` and `assets/plainhand-mark.svg` (stroke 44, mark box 236 249 593 544) for 128 px and up, and `assets/plainhand-app-icon-small.svg` with the favicons and in-page glyphs (stroke 80, a wider loop, box 202 219 645 590) for 64 px and below. Both are nudged to sit optically centred on the tile.
+- `build/icon.icns`, `icon.ico` and `src-tauri/icons/` are regenerated from those SVGs, using the small variant at 64 px and below.
+- Site: the hero and closing marks write the loop with the same wave timing (`stroke-dashoffset` on one `pathLength="1"` path) and settle gently, with no pointing nudge. Reduced motion shows the mark fully drawn. The top bar and name use the small variant.
+- App: wordmark glyph, empty-state mark (written once) and the reader's thematic break (a small masked loop) all use the new mark.
+

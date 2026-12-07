@@ -45,7 +45,7 @@ a{color:inherit;text-underline-offset:.18em}
 
 .top{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px var(--pad);min-height:68px;mix-blend-mode:difference;color:#fff}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;font:800 21px/1 var(--ui);letter-spacing:-.03em}
-.brand svg{width:40px;height:25px;flex:none}
+.brand svg{width:30px;height:28px;flex:none}
 .top nav{display:flex;align-items:center;gap:4px}
 .top nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;text-decoration:none;font:600 15px/1 var(--ui);white-space:nowrap}
 .top nav a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
@@ -101,8 +101,8 @@ a{color:inherit;text-underline-offset:.18em}
 .deco{position:absolute;opacity:var(--e);pointer-events:none}
 .deco.cb{border:1px solid #fff}
 .deco.rl{height:1px;background:#fff}.deco.rl.hd{height:2px}
-/* the manicule is stroked on by the same wave that sets the page (pathLength is 1 on every stroke) */
-.deco.man{aspect-ratio:630/390;height:auto;opacity:1;overflow:visible;color:var(--A);stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e));fill:none}
+/* the loop is written on by the same wave that sets the page (pathLength is 1 on the stroke) */
+.deco.man{aspect-ratio:593/544;height:auto;opacity:1;overflow:visible;color:var(--A);stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e));fill:none}
 
 /* read-state faces (shared by measuring ghosts and flying glyphs; optical size pinned so both match) */
 .rs-h{font-family:var(--serif)}
@@ -193,24 +193,24 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 
 
 /* ======================================================================
-   Hero additions: the manicule points once after landing; the toolbar hands off on scroll
+   Hero additions: the loop settles once after landing; the toolbar hands off on scroll
    ====================================================================== */
-.stage.settled .deco.man{animation:point .72s var(--ease-spring) both}
-@keyframes point{0%{transform:none}40%{transform:translateX(4%)}100%{transform:none}}
+.stage.settled .deco.man{animation:settle .9s var(--ease-out) both}
+@keyframes settle{0%{transform:translateY(-2.5%) rotate(-1.2deg)}100%{transform:none}}
 @supports (animation-timeline:scroll()){
   .controls{animation:hand-off linear both;animation-timeline:scroll(root);animation-range:0 40vh}
   @keyframes hand-off{to{opacity:0;transform:translateY(12px)}}
 }
 
 /* ======================================================================
-   Fixed bar: appears once the hero is gone; its manicule nudges toward the page as you scroll
+   Fixed bar: appears once the hero is gone; its loop mark sits quietly beside the name
    ====================================================================== */
 .bar{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:clamp(12px,3vw,40px);height:58px;padding:0 var(--pad);
   background:var(--t-bg);color:var(--t-ink);box-shadow:0 1px 0 var(--t-line);
   transform:translateY(-101%);transition:transform .42s var(--ease-out-expo),background-color .3s var(--ease-out),color .3s var(--ease-out);pointer-events:none}
 .bar.show{transform:none;pointer-events:auto}
 .bar-brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;font:800 19px/1 var(--ui);letter-spacing:-.03em}
-.bar-mark{width:34px;height:21px;color:var(--t-accent)}
+.bar-mark{width:26px;height:24px;color:var(--t-accent)}
 .bar nav{display:flex;gap:4px;margin-left:auto}
 .bar nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;text-decoration:none;font:600 14.5px/1 var(--ui);color:var(--t-ink2);transition:color .16s var(--ease-out)}
 .bar nav a:hover,.bar nav a.on{color:var(--t-ink)}
@@ -218,10 +218,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .bar-go{display:inline-flex;align-items:center;gap:9px;min-height:40px;padding:0 16px 0 18px;background:var(--t-accent);color:var(--t-on-accent);text-decoration:none;font:800 14.5px/1 var(--ui)}
 .bar-go:hover .arr{transform:translateX(3px)}
 .bar :focus-visible{outline-color:var(--t-accent)}
-@supports (animation-timeline:scroll()){
-  .bar-mark{animation:nudge linear both;animation-timeline:scroll(root)}
-  @keyframes nudge{to{transform:translateX(4px)}}
-}
 
 /* ======================================================================
    Sections below the hero share one themed ground
@@ -376,7 +372,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .close-night{position:absolute;inset:0;z-index:0;background:#0f1722;clip-path:polygon(0 0,0 0,0 0)}
 :root:not(.js) .close-night{clip-path:none}
 .close-stars{--e:1;--hw:clamp(150px,min(36vh,52vw),400px);position:relative;z-index:1;flex:none;width:var(--hw);color:#fff;mix-blend-mode:difference;pointer-events:none}
-.close-hand{display:block;width:100%;aspect-ratio:630/390;height:auto;overflow:visible;fill:none;stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e));transform:translateX(calc((1 - var(--e))*-14%))}
+.close-hand{display:block;width:100%;aspect-ratio:593/544;height:auto;overflow:visible;fill:none;stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--e))}
 .close-copy{position:relative;text-align:center}
 .close h2{margin:0 auto;max-width:14em;font:800 clamp(40px,6vw,96px)/.94 var(--ui);letter-spacing:-.045em;color:#fff;mix-blend-mode:difference;text-wrap:balance}
 .close h2 em{color:inherit;font-weight:260}

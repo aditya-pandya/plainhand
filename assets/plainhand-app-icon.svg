@@ -1,9 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
-  <title id="title">Plainhand app icon</title>
-  <desc id="desc">A light printer’s manicule, a hand pointing right, on a near-black rounded square.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="icon-title icon-desc">
+  <title id="icon-title">Plainhand app icon</title>
+  <desc id="icon-desc">A single calm looped pen stroke in light ink on a near-black rounded square.</desc>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="#1C1C1A"/>
-  <g transform="translate(512 512) scale(1.1) translate(-518 -527)" fill="none" stroke="#F3F2EE" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652"/>
-    <path d="M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z"/>
-  </g>
+  <path d="M271 760C343 706 399 598 430 495C453 415 453 335 421 288C398 254 360 252 326 280C283 316 279 375 308 430C358 525 478 602 595 624C678 638 758 626 819 580" fill="none" stroke="#F3F2EE" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

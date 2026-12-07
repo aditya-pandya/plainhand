@@ -139,7 +139,7 @@
           });
           return;
         case 'hr':
-          /* the thematic break is the last mark to leave the source; the manicule is drawn where it lands */
+          /* the thematic break is the last mark to leave the source; the loop is drawn where it lands */
           Array.from(t.raw.replace(/\s+$/, '')).forEach(function (c) { chars.push(ch(c, { mark: true, kind: 'x' })); });
           blocks.push({ type: 'hr', chars: chars }); return;
         default:
@@ -249,12 +249,12 @@
         frag.appendChild(e); items.push({ e: e, t: t });
       });
       if (b.role === 'star' && gdiv) {
-        /* the manicule: drawn stroke by stroke as the wave arrives, in the slot the star used to take */
+        /* the loop mark: written on as the wave arrives, in the slot the star used to take */
         var pm = pos(gdiv), mw = gdiv.offsetWidth, hand = document.createElementNS(SVG_NS, 'svg');
-        hand.setAttribute('class', 'deco man'); 
+        hand.setAttribute('class', 'deco man');
         hand.setAttribute('aria-hidden', 'true'); hand.setAttribute('focusable', 'false');
-        var use = document.createElementNS(SVG_NS, 'use'); use.setAttribute('href', '#ph-hand'); hand.appendChild(use);
-        hand.style.cssText = 'left:' + r2(pm[0]) + 'px;top:' + r2(pm[1]) + 'px;width:' + r2(mw) + 'px;';
+        var use = document.createElementNS(SVG_NS, 'use'); use.setAttribute('href', '#ph-loop'); hand.appendChild(use);
+        hand.style.cssText = 'left:' + r2(pm[0] + mw * .2) + 'px;top:' + r2(pm[1]) + 'px;width:' + r2(mw * .8) + 'px;';
         decoFrag.appendChild(hand); decos.push({ e: hand, t: firstT || 0 });
       }
       if ((b.type === 'code' || (b.type === 'tr' && !b.delim)) && gdiv) {
@@ -304,7 +304,7 @@
     btnSrc.classList.toggle('on', p < .5); btnRead.classList.toggle('on', p >= .5);
   }
 
-  /* once the page lands, the hand makes one small pointing nudge */
+  /* once the page lands, the loop makes one small settle */
   function settle(on) {
     stage.classList.remove('settled');
     if (on && !reduce.matches) { void stage.offsetWidth; stage.classList.add('settled'); }

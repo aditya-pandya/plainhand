@@ -20,10 +20,10 @@
 <script src="sections.js" defer></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="ph-hand" viewBox="203 332 630 390"><g fill="none" stroke="currentColor" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M335 461C365 461 379 429 396 402C414 374 445 359 470 370C499 382 497 413 475 439H750A49 49 0 0 1 750 537H509C569 537 565 622 501 622H489C514 648 496 688 459 688H415C377 688 369 656 335 652"/><path pathLength="1" d="M475 439C462 456 450 473 430 488M489 622Q470 622 453 611M257 439H315a20 20 0 0 1 20 20V656a20 20 0 0 1-20 20H257a20 20 0 0 1-20-20V459a20 20 0 0 1 20-20Z"/></g></symbol></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="ph-loop" viewBox="236 249 593 544"><path pathLength="1" d="M258 770C330 716 386 608 417 505C440 425 440 345 408 298C385 264 347 262 313 290C270 326 266 385 295 440C345 535 465 612 582 634C665 648 745 636 806 590" fill="none" stroke="currentColor" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="ph-loop-s" viewBox="202 219 645 590"><path d="M266 768C346 712 416 612 438 512C462 410 450 296 372 266C292 238 226 304 246 388C268 480 380 572 548 606C654 628 750 616 806 572" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></symbol></defs></svg>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar" id="bar" aria-label="Plainhand">
-  <a class="bar-brand" href="#main" aria-label="Back to top"><svg class="bar-mark" aria-hidden="true" focusable="false"><use href="#ph-hand"/></svg>Plainhand</a>
+  <a class="bar-brand" href="#main" aria-label="Back to top"><svg class="bar-mark" aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</a>
   <nav aria-label="Sections">
     <a href="#sync">Sync</a><a href="#index">Features</a><a href="#themes">Themes</a><a href="#local">Local</a>
   </nav>
@@ -37,12 +37,12 @@
 
   <header class="top">
     <a class="brand" href="./" aria-label="Plainhand home">
-      <svg aria-hidden="true" focusable="false"><use href="#ph-hand"/></svg>
+      <svg aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>
       Plainhand
     </a>
     <nav aria-label="Primary">
       <a class="go" href="https://plainhand.adityapandya.com/app/">Open app<svg class="arr" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h11M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a>
-      <a class="line" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.4.0-preview.1/Plainhand-1.4.0-preview.1-arm64.zip">Download<span class="more-label"> for Mac</span></a>
+      <a class="line" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.4.0-preview.2/Plainhand-1.4.0-preview.2-arm64.zip">Download<span class="more-label"> for Mac</span></a>
       <a class="plain" href="https://github.com/aditya-pandya/plainhand">GitHub</a>
     </nav>
   </header>
@@ -94,7 +94,7 @@
   <div class="window" id="demo" role="group" aria-label="Live demo: Markdown on the left, the formatted page on the right">
     <div class="win-bar">
       <span class="win-file" aria-hidden="true">field-notes.md</span>
-      <span class="win-brand"><svg aria-hidden="true" focusable="false"><use href="#ph-hand"/></svg>Plainhand</span>
+      <span class="win-brand"><svg aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</span>
       <span class="win-switch" role="group" aria-label="View">
         <button type="button" class="on" id="demoEdit" aria-pressed="true">Edit</button>
         <button type="button" id="demoRead" aria-pressed="false">Read</button>
@@ -163,26 +163,26 @@ Markdown on the left, a **page** on the right.
 <section class="sec local" id="local" aria-labelledby="local-title">
   <div class="sec-head csp">
     <h2 id="local-title" class="csp-h"><span class="sr">Local by construction: </span><code class="csp-line" id="cspLine">connect-src <span class="csp-none">'none'</span></code></h2>
-    <p class="csp-cap">Local by construction. The app's Content-Security-Policy gives it no network connections to make; you can read it in <a href="https://github.com/aditya-pandya/plainhand/blob/v1.4.0-preview.1/index.html">index.html</a>.</p>
+    <p class="csp-cap">Local by construction. The app's Content-Security-Policy gives it no network connections to make; you can read it in <a href="https://github.com/aditya-pandya/plainhand/blob/v1.4.0-preview.2/index.html">index.html</a>.</p>
     <p class="facts"><strong>No account.</strong> <strong>No content upload.</strong> <strong>Runs offline,</strong> with bundled libraries, fonts and icons. Files open and save on your machine; recovery drafts stay in local storage.</p>
   </div>
   <div class="limits">
     <h3>Limits, plainly</h3>
     <p>Images in a document can still load from the web. Converting pasted rich text is best effort, and complex layouts may not survive.</p>
-    <p>The Mac preview runs on Apple Silicon only. It is ad-hoc signed and not notarized, so macOS may block the first launch. <a href="https://github.com/aditya-pandya/plainhand/blob/v1.4.0-preview.1/README.md">The README explains how to open it.</a></p>
+    <p>The Mac preview runs on Apple Silicon only. It is ad-hoc signed and not notarized, so macOS may block the first launch. <a href="https://github.com/aditya-pandya/plainhand/blob/v1.4.0-preview.2/README.md">The README explains how to open it.</a></p>
   </div>
 </section>
 
 <section class="close" id="close" aria-labelledby="close-title">
   <div class="close-night" id="closeNight" aria-hidden="true"></div>
-  <div class="close-stars" id="closeStars" aria-hidden="true"><svg class="close-hand" focusable="false"><use href="#ph-hand"/></svg></div>
+  <div class="close-stars" id="closeStars" aria-hidden="true"><svg class="close-hand" focusable="false"><use href="#ph-loop"/></svg></div>
   <div class="close-copy">
     <h2 id="close-title">Open a file. <em>Read it as a page.</em></h2>
     <p class="actions">
       <a class="btn primary" href="https://plainhand.adityapandya.com/app/"><span>Open the app</span><svg class="arr" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h11M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a>
-      <a class="btn" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.4.0-preview.1/Plainhand-1.4.0-preview.1-arm64.zip"><span>Download for Mac</span></a>
+      <a class="btn" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.4.0-preview.2/Plainhand-1.4.0-preview.2-arm64.zip"><span>Download for Mac</span></a>
     </p>
-    <p class="meta"><span>1.4.0-preview.1</span><span>Apple Silicon</span><span>MIT</span><a href="https://github.com/aditya-pandya/plainhand/tree/v1.4.0-preview.1">Source on GitHub</a></p>
+    <p class="meta"><span>1.4.0-preview.2</span><span>Apple Silicon</span><span>MIT</span><a href="https://github.com/aditya-pandya/plainhand/tree/v1.4.0-preview.2">Source on GitHub</a></p>
   </div>
 </section>
 </main>
