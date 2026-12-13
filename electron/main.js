@@ -349,6 +349,11 @@ function buildMenu() {
           accelerator: 'CommandOrControl+E',
           click: () => sendMenuAction('toggle-reader')
         },
+        {
+          label: 'Switch Rich Text / Markdown',
+          accelerator: 'CommandOrControl+Shift+E',
+          click: () => sendMenuAction('toggle-format')
+        },
         ...(!app.isPackaged ? [
           { type: 'separator' },
           { role: 'toggleDevTools' }

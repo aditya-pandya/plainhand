@@ -4,7 +4,7 @@
 
 A minimal, local Markdown reader and editor for the browser and macOS.
 
-Open a document to read it, then switch to Edit when you want to change it. The formatted and Markdown panes stay in sync, so you can also turn pasted rich text into clean Markdown. Find works in either view. No account or content upload.
+Open a document to read it, then switch to Edit when you want to change it. Cmd+E toggles Reader and Edit. In Edit, Cmd+Shift+E (Ctrl+Shift+E on Windows/Linux) switches between rich text and Markdown in place, and you can turn pasted rich text into clean Markdown. Find works in either view. No account or content upload.
 
 ![Plainhand macOS preview](./docs/assets/plainhand-macos-preview.png)
 
@@ -47,7 +47,7 @@ If macOS still blocks it, open System Settings, go to Privacy & Security, and ch
 ## What It Does
 
 - Open Markdown, text, and HTML files in Read view
-- Edit formatted text and Markdown side by side, using one document source
+- Switch between rich text and Markdown in place while editing, with Cmd+Shift+E (Ctrl+Shift+E)
 - Find in Read and Edit, with next/previous matches and Markdown replace
 - Use one text-size setting across reading and editing
 - Choose Default, Paper, or Sage for light appearance; Midnight (navy/mint), Onyx (black/gold), or Ember (charcoal/copper) for dark appearance, with Light, Dark, or Auto switching
@@ -61,7 +61,7 @@ If macOS still blocks it, open System Settings, go to Privacy & Security, and ch
 - Use formatting shortcuts, native document shortcuts, and smart Enter behavior for Markdown lists
 - Run fully offline with bundled libraries and local assets
 
-Before the first formatted edit, Plainhand checks for common source-only syntax such as HTML comments and blocks (including `<details>`), link and footnote definitions, and YAML front matter outside code. It offers the Markdown pane or an explicit conversion choice, with the option to restore the original source during that session. This guard catches common cases, but it does not cover every construct. The Markdown pane preserves exact source; formatted editing is an explicit conversion and may rewrite other syntax. Turning Auto-save off stops new recovery snapshots but keeps the last snapshot until you clear saved data in Settings.
+Before the first formatted edit, Plainhand checks for common source-only syntax such as HTML comments and blocks (including `<details>`), link and footnote definitions, and YAML front matter outside code. It offers Markdown editing or an explicit conversion choice, with the option to restore the original source during that session. This guard catches common cases, but it does not cover every construct. Switching views preserves the source, but actual rich edits can convert syntax. Turning Auto-save off stops new recovery snapshots but keeps the last snapshot until you clear saved data in Settings.
 
 On macOS, a recovered draft can offer **Reconnect file**. Choose the same file and Plainhand reconnects only when its raw contents still match the saved recovery baseline. If they differ, use Save As to choose a destination. Reconnection is available for recovered Markdown drafts.
 

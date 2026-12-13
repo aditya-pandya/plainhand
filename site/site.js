@@ -6,7 +6,7 @@
   var DEFAULT_MD = [
     '# Plainhand',
     '',
-    'A **local** Markdown reader and editor for the browser and Apple Silicon Macs, with a *source* pane that stays in sync.',
+    'A **local** Markdown reader and editor for the browser and Apple Silicon Macs. Switch between rich text and *source*.',
     '',
     '## Shortcuts',
     '',
@@ -18,7 +18,7 @@
     '',
     '## Read & revise',
     '',
-    'Markdown opens as a formatted page. Source and formatted text stay together while you edit.',
+    'Open a file in Reader. Choose Edit to revise it in rich text or Markdown.',
     '',
     'Files open and save on your machine. Nothing is uploaded.',
     '',

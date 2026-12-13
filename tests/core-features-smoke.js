@@ -19,6 +19,8 @@ function evaluate(win, js) { return win.webContents.executeJavaScript(js); }
 function key(win, { key, code, shift = false, alt = false, target = 'markdownEditor', modifier = true }) {
   return evaluate(win, `(() => {
     const target = document.getElementById(${JSON.stringify(target)});
+    if (['markdownEditor', 'richEditor'].includes(target.id) && !target.getClientRects().length) document.getElementById('toggleFormatButton').click();
+    if (!target.getClientRects().length) throw new Error('Shortcut target is hidden: ' + target.id);
     target.focus();
     const event = new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, code: ${JSON.stringify(code || '')},
       bubbles: true, cancelable: true, ${modifier ? (isMac ? 'metaKey: true' : 'ctrlKey: true') : 'metaKey: false, ctrlKey: false'}, shiftKey: ${shift}, altKey: ${alt} });
@@ -36,7 +38,7 @@ async function main() {
   win.webContents.on('render-process-gone', (_event, details) => console.error('Renderer process exited:', details));
   try {
     await win.loadFile(path.join(repoRoot, 'index.html'));
-    await evaluate(win, `closeReader(); setDocumentFromMarkdown('one two');`);
+    await evaluate(win, `closeReader(); document.getElementById('toggleFormatButton').click(); setDocumentFromMarkdown('one two');`);
     await evaluate(win, `setMarkdownSelection(0, 3);`);
     await key(win, { key: 'b', code: 'KeyB' });
     assert.equal(await evaluate(win, 'state.markdown'), '**one** two', 'Cmd/Ctrl+B should route the source selection through the source command');
@@ -144,6 +146,8 @@ async function main() {
     })()`);
     assert.equal(menu.registrations, 1, 'desktop menu callback should register exactly once');
     assert.equal(menu.markdown, '**menu** text', 'native format action should dispatch to the active source editor');
+
+    await evaluate(win, `document.getElementById('toggleFormatButton').click();`);
 
     // Duplicate labels verify that custom rich-link editing preserves the
     // exact selected occurrence and rejects executable URL schemes.

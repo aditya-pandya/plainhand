@@ -50,6 +50,7 @@ async function main() {
     // First normal formatted edit attempt must be canceled before it can alter
     // the editor or the exact bytes that came from disk.
     const firstAttempt = await evaluate(window, `(() => {
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const before = editor.innerHTML;
       editor.focus();
@@ -81,6 +82,7 @@ async function main() {
       const guard = document.getElementById('sourceGuard');
       guard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       const warningDismissed = guard.hidden;
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const event = new InputEvent('beforeinput', {
         inputType: 'insertText', data: 'Y', bubbles: true, cancelable: true
@@ -103,6 +105,7 @@ async function main() {
     // Verify paste/drop/composition entry points use the same guard, not only
     // keyboard beforeinput. These synthetic events are cancelable by design.
     const bypassChecks = await evaluate(window, `(() => {
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
       editor.dispatchEvent(drop);
@@ -125,6 +128,7 @@ async function main() {
       const anyway = [...guard.querySelectorAll('button')].find(button => button.textContent.trim() === 'Edit here anyway');
       if (!anyway) return { anywayExists: false };
       anyway.click();
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       editor.insertAdjacentHTML('beforeend', '<p>Authorized formatted edit</p>');
       editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'Authorized formatted edit' }));
@@ -149,6 +153,7 @@ async function main() {
     // A document with no source-only syntax should remain directly editable.
     const simpleCheck = await evaluate(window, `(() => {
       setDocumentFromMarkdown('A simple paragraph without source-only syntax.');
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const event = new InputEvent('beforeinput', {
         inputType: 'insertText', data: '!', bubbles: true, cancelable: true
@@ -245,6 +250,7 @@ async function main() {
     }); closeReader();`);
 
     const htmlGuardCheck = await evaluate(window, `(() => {
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const before = editor.innerHTML;
       editor.focus();
@@ -271,6 +277,7 @@ async function main() {
       const guard = document.getElementById('sourceGuard');
       const anyway = [...guard.querySelectorAll('button')].find(button => button.textContent.trim() === 'Edit here anyway');
       anyway?.click();
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       const range = document.createRange();
       range.selectNodeContents(editor);
@@ -325,6 +332,7 @@ async function main() {
       punctuationProbe.innerHTML = sanitizeHtml('<pre><code class="language-c++ x" id="n">a</code></pre><pre><code class="language-c# y">b</code></pre><pre><code class="language-bad&quot;onclick=1">c</code></pre>');
       const punctuationClasses = [...punctuationProbe.querySelectorAll('code')].map(code => code.getAttribute('class'));
       setDocumentFromMarkdown(${JSON.stringify(codeLanguageMarkdown)});
+      if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
       const editor = document.getElementById('richEditor');
       editor.focus();
       const paragraph = editor.querySelector('p:last-child');

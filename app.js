@@ -18,7 +18,8 @@ const DEFAULT_PREFERENCES = Object.freeze({
     smartQuotes: true,
     textSize: '16',
     autoSave: true,
-    outlineHidden: false
+    outlineHidden: false,
+    editorFormat: 'rich'
 });
 
 const SETTING_DEFINITIONS = [
@@ -72,7 +73,7 @@ const state = {
     undoRecoveryKind: '',
     dragDepth: 0,
     lastFocusedElement: null,
-    lastEditor: 'rich',
+    tempFormat: null,
     findOpen: false,
     replaceOpen: false,
     findQuery: '',
@@ -97,6 +98,7 @@ const elements = {
     sourceGuard: document.getElementById('sourceGuard'),
     richHelpButton: document.getElementById('richHelpButton'),
     markdownPane: document.getElementById('markdownPane'),
+    toggleFormatButton: document.getElementById('toggleFormatButton'),
     markdownEditor: document.getElementById('markdownEditor'),
     markdownHighlight: document.getElementById('markdownHighlight'),
     readerView: document.getElementById('readerView'),
@@ -242,19 +244,6 @@ function nudgeStats(words, characters) {
     ], { duration: 180, easing: MOTION_EASE });
 }
 
-let lastSyncPulse = 0;
-
-function pulseSyncMark() {
-    if (reducedMotion.matches) return;
-    const now = performance.now();
-    if (now - lastSyncPulse < 900) return;
-    lastSyncPulse = now;
-    const mark = document.querySelector('.sync-mark svg');
-    mark?.animate?.([
-        { opacity: 0.35, transform: 'rotate(-90deg)' },
-        { opacity: 1, transform: 'rotate(0)' }
-    ], { duration: 220, easing: MOTION_EASE });
-}
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 
 function escapeHtml(value) {
@@ -545,8 +534,35 @@ function syncMarkdownScroll() {
 }
 
 function getMarkdownEditorText() {
-    const text = (elements.markdownEditor.innerText || '').replace(/\r/g, '');
+    const editor = elements.markdownEditor;
+    // Canonical shape: text node(s) plus an optional trailing sentinel <br>. Read it exactly;
+    // innerText would count the sentinel as an extra newline.
+    const nodes = Array.from(editor.childNodes);
+    const last = nodes[nodes.length - 1];
+    const body = last && last.nodeName === 'BR' ? nodes.slice(0, -1) : nodes;
+    if (body.every((node) => node.nodeType === Node.TEXT_NODE)) {
+        return body.map((node) => node.data).join('').replace(/\r/g, '');
+    }
+    const text = (editor.innerText || '').replace(/\r/g, '');
     return text === '\n' ? '' : text;
+}
+
+// A final LF in a plain-text editor is a collapsed placeholder: the caret lands before it unless
+// an explicit end <br> follows. Keep one text node and add the sentinel only when needed.
+function ensureMarkdownEndSentinel() {
+    const editor = elements.markdownEditor;
+    const last = editor.lastChild;
+    const hasBr = last && last.nodeName === 'BR';
+    const body = Array.from(editor.childNodes).filter((node) => node !== (hasBr ? last : null));
+    if (!body.every((node) => node.nodeType === Node.TEXT_NODE)) return;
+    const endsWithLf = body.length > 0 && body[body.length - 1].data.endsWith('\n');
+    if (endsWithLf && !hasBr) editor.appendChild(document.createElement('br'));
+    else if (!endsWithLf && hasBr && body.length) last.remove();
+}
+
+function setMarkdownEditorText(text) {
+    elements.markdownEditor.textContent = text;
+    ensureMarkdownEndSentinel();
 }
 
 // The sanitizer emits disabled checkboxes; only the rich pane makes list-item ones interactive.
@@ -695,7 +711,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
     elements.richHelpButton.setAttribute('aria-expanded', 'false');
     if (mode === 'help') {
         const text = document.createElement('p');
-        text.textContent = 'Formatted edits can simplify comments, link and footnote definitions, and YAML front matter. The Markdown pane preserves exact source.';
+        text.textContent = 'Formatted edits can simplify comments, link and footnote definitions, and YAML front matter. Markdown preserves exact source.';
         guard.append(text);
         state.sourceGuardMode = mode;
         return;
@@ -713,7 +729,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
             state.richEditAllowed = false;
             hideSourceGuard();
             if (original !== null) setDocumentFromMarkdown(original);
-            elements.markdownEditor.focus();
+            setEditFormat('markdown', { explicit: false });
         });
         guard.append(text, restore);
         state.sourceGuardMode = mode;
@@ -722,7 +738,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
     const title = document.createElement('strong');
     title.textContent = 'The formatted view can’t keep some of this document’s syntax.';
     const detail = document.createElement('p');
-    detail.textContent = `Editing here may remove or rewrite ${sourceOnlyDescription(found)}. The Markdown pane keeps everything.`;
+    detail.textContent = `Editing here may remove or rewrite ${sourceOnlyDescription(found)}. Markdown keeps everything.`;
     const copy = document.createElement('div');
     copy.className = 'source-guard-copy';
     copy.append(title, detail);
@@ -734,7 +750,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
     safe.textContent = 'Edit in Markdown';
     safe.addEventListener('click', () => {
         hideSourceGuard();
-        elements.markdownEditor.focus();
+        setEditFormat('markdown', { explicit: false });
     });
     const anyway = document.createElement('button');
     anyway.type = 'button';
@@ -897,18 +913,18 @@ function syncFromRich({ flash = false } = {}) {
     state.richEditAllowed = true;
     cancelUndoOnEdit();
     clearReplacementUndo();
+    editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
     if (!elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr')) {
         elements.richEditor.innerHTML = '';
     }
     state.markdown = richHtmlToMarkdown();
-    elements.markdownEditor.textContent = state.markdown;
+    setMarkdownEditorText(state.markdown);
     renderMarkdownHighlight();
     updateStats();
     persistDocument();
     renderDocName();
     renderStatusHint();
     refreshFind();
-    pulseSyncMark();
     if (state.sourceOnlySnapshot !== null) showSourceGuard('converted');
     if (flash) {
         elements.markdownHighlight.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'cubic-bezier(.4,0,.2,1)' });
@@ -921,11 +937,11 @@ function syncFromMarkdown() {
     hideSourceGuard();
     cancelUndoOnEdit();
     if (!state.programmaticReplace) clearReplacementUndo();
+    editorCarets.rich = null; // the rich pane is rebuilt below; its remembered range is stale
     state.markdown = getMarkdownEditorText();
     if (!state.markdown) elements.markdownEditor.textContent = '';
     renderMarkdownHighlight();
     renderRichFromMarkdown();
-    pulseSyncMark();
     updateStats();
     persistDocument();
     renderDocName();
@@ -938,7 +954,7 @@ function setDocumentFromMarkdown(markdown, { persist = true } = {}) {
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     state.markdown = String(markdown || '').replace(/\r\n?/g, '\n');
-    elements.markdownEditor.textContent = state.markdown;
+    setMarkdownEditorText(state.markdown);
     renderMarkdownHighlight();
     renderRichFromMarkdown();
     updateStats();
@@ -992,7 +1008,8 @@ function normalizePreferences(candidate = {}) {
         smartQuotes: typeof candidate.smartQuotes === 'boolean' ? candidate.smartQuotes : DEFAULT_PREFERENCES.smartQuotes,
         textSize,
         autoSave: typeof candidate.autoSave === 'boolean' ? candidate.autoSave : DEFAULT_PREFERENCES.autoSave,
-        outlineHidden: typeof candidate.outlineHidden === 'boolean' ? candidate.outlineHidden : DEFAULT_PREFERENCES.outlineHidden
+        outlineHidden: typeof candidate.outlineHidden === 'boolean' ? candidate.outlineHidden : DEFAULT_PREFERENCES.outlineHidden,
+        editorFormat: candidate.editorFormat === 'markdown' ? 'markdown' : 'rich'
     };
 }
 
@@ -1118,6 +1135,7 @@ function setPreference(key, value) {
         persistDocument();
         renderStatusHint();
     }
+    if (key === 'readerWidth') elements.editView.dataset.width = state.preferences.readerWidth;
     if (state.view === 'reader' && ['readerWidth', 'smartQuotes', 'flavor'].includes(key)) renderReader();
     if (key === 'flavor' || key === 'smartQuotes') refreshFind({ reset: true });
     renderSettingsRows();
@@ -1248,13 +1266,153 @@ function renderReader() {
     scheduleOutlineActive();
 }
 
+function activeFormat() {
+    const format = state.tempFormat || state.preferences.editorFormat;
+    return format === 'markdown' ? 'markdown' : 'rich';
+}
+
+function activeEditorElement() {
+    return activeFormat() === 'markdown' ? elements.markdownEditor : elements.richEditor;
+}
+
+function scrollFraction(node) {
+    const range = node.scrollHeight - node.clientHeight;
+    return range > 0 ? node.scrollTop / range : 0;
+}
+
+function applyScrollFraction(node, fraction) {
+    const range = node.scrollHeight - node.clientHeight;
+    node.scrollTop = range > 0 ? Math.round(range * Math.min(1, Math.max(0, fraction))) : 0;
+    if (node === elements.markdownEditor) syncMarkdownScroll();
+}
+
+const editorCarets = { rich: null, markdown: null };
+
+// A new or cleared document must not inherit the previous caret, selection, temporary format or scroll.
+function resetEditorViewState() {
+    editorCarets.rich = null;
+    editorCarets.markdown = null;
+    state.tempFormat = null;
+    renderFormat();
+    [elements.readerView, elements.richEditor, elements.markdownEditor].forEach((node) => { node.scrollTop = 0; });
+    syncMarkdownScroll();
+}
+
+function rememberCaret(format) {
+    if (format === 'markdown') {
+        const selection = window.getSelection();
+        if (selection?.rangeCount && elements.markdownEditor.contains(selection.anchorNode) &&
+            elements.markdownEditor.contains(selection.focusNode)) {
+            editorCarets.markdown = markdownSelectionOffsets();
+        }
+        return;
+    }
+    const selection = window.getSelection();
+    if (selection?.rangeCount && elements.richEditor.contains(selection.anchorNode)) {
+        editorCarets.rich = selection.getRangeAt(0).cloneRange();
+    }
+}
+
+function focusActiveEditor() {
+    const format = activeFormat();
+    if (format === 'markdown') {
+        elements.markdownEditor.focus({ preventScroll: true });
+        const caret = editorCarets.markdown;
+        if (caret) {
+            const length = getMarkdownEditorText().length;
+            setMarkdownSelection(Math.min(caret.start, length), Math.min(caret.end, length));
+        }
+        syncMarkdownScroll();
+        return;
+    }
+    elements.richEditor.focus({ preventScroll: true });
+    const range = editorCarets.rich;
+    if (range && range.startContainer.isConnected && range.endContainer.isConnected && elements.richEditor.contains(range.startContainer)) {
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+}
+
+function renderFormat() {
+    const format = activeFormat();
+    const target = format === 'markdown' ? 'Rich text' : 'Markdown';
+    elements.editView.dataset.format = format;
+    elements.editView.dataset.width = state.preferences.readerWidth;
+    elements.richPane.hidden = format !== 'rich';
+    elements.markdownPane.hidden = format !== 'markdown';
+    if (elements.toggleFormatButton) {
+        elements.toggleFormatButton.textContent = target;
+        elements.toggleFormatButton.title = `Switch to ${target} (${platformLabel(IS_MAC ? '⌘⇧E' : 'Ctrl+Shift+E')})`;
+        elements.toggleFormatButton.setAttribute('aria-label', `Switch to ${target}`);
+    }
+}
+
+// Switch the one visible editor. Both stay mounted and in sync, so nothing is reserialized here.
+function setEditFormat(format, { focus = true, explicit = true } = {}) {
+    const next = format === 'markdown' ? 'markdown' : 'rich';
+    const previous = activeFormat();
+    if (next === previous) {
+        renderFormat();
+        if (focus && state.view === 'edit') focusActiveEditor();
+        return;
+    }
+    const previousEditor = activeEditorElement();
+    const hadFocus = document.activeElement === previousEditor;
+    const fraction = scrollFraction(previousEditor);
+    rememberCaret(previous);
+    if (previous === 'markdown') {
+        if (state.replaceOpen) {
+            state.replaceOpen = false;
+            elements.replaceMain.hidden = true;
+        }
+        clearReplacementUndo();
+    }
+    if (explicit) {
+        state.preferences.editorFormat = next;
+        state.tempFormat = null;
+        savePreferences();
+    } else {
+        // Temporary reveal (guards, Replace): the remembered preference is untouched.
+        state.tempFormat = next;
+    }
+    renderFormat();
+    if (state.view === 'edit') {
+        applyScrollFraction(activeEditorElement(), fraction);
+        if (focus || hadFocus) focusActiveEditor();
+        syncMarkdownScroll();
+    }
+    updateScrolledChrome();
+    refreshFind({ reset: true });
+    renderStatusHint();
+    scheduleOutlineActive();
+}
+
+function toggleFormat() {
+    if (state.view !== 'edit') return;
+    setEditFormat(activeFormat() === 'markdown' ? 'rich' : 'markdown');
+}
+
 function openReader() {
     closeOutlineDrawer({ restore: false });
     closeSettings();
+    const fromEdit = state.view === 'edit';
+    const editor = activeEditorElement();
+    const fraction = fromEdit ? scrollFraction(editor) : 0;
+    const hadFocus = fromEdit && elements.editView.contains(document.activeElement);
+    if (fromEdit) rememberCaret(activeFormat());
+    // Reader offsets are rendered text, not source: replace must not stay armed here. Find stays open.
+    if (state.replaceOpen) {
+        state.replaceOpen = false;
+        elements.replaceMain.hidden = true;
+    }
+    clearReplacementUndo();
     state.view = 'reader';
     renderReader();
     elements.editView.hidden = true;
     elements.readerView.hidden = false;
+    if (fromEdit) applyScrollFraction(elements.readerView, fraction);
+    if (hadFocus) elements.viewReadButton.focus({ preventScroll: true });
     softEnter(elements.readerView, { duration: 420, rise: 12 });
     renderViewSwitch();
     refreshFind({ reset: true });
@@ -1268,23 +1426,27 @@ function renderViewSwitch() {
     elements.viewReadButton.setAttribute('aria-pressed', String(reading));
     elements.viewEditButton.parentElement?.classList.toggle('is-reading', reading);
     updateScrolledChrome();
-    outlineLastScroll = '';
     scheduleOutlineActive();
 }
 
-function closeReader() {
+function closeReader({ focus = false } = {}) {
     if (state.view !== 'reader') return;
     closeOutlineDrawer({ restore: false });
+    const fraction = scrollFraction(elements.readerView);
+    const hadFocus = focus || elements.readerView.contains(document.activeElement) || document.activeElement === elements.viewReadButton;
     state.view = 'edit';
     elements.readerView.hidden = true;
     elements.editView.hidden = false;
+    renderFormat();
+    applyScrollFraction(activeEditorElement(), fraction);
+    if (hadFocus) focusActiveEditor();
     softEnter(elements.editView, { duration: 320, rise: 0 });
     renderViewSwitch();
     refreshFind({ reset: true });
 }
 
 function toggleReader() {
-    if (state.view === 'reader') closeReader();
+    if (state.view === 'reader') closeReader({ focus: true });
     else openReader();
 }
 
@@ -1302,8 +1464,7 @@ function clearReplacementUndo() {
 
 function findTarget() {
     if (state.view === 'reader') return 'reader';
-    if (state.replaceOpen) return 'markdown';
-    return state.lastEditor;
+    return activeFormat();
 }
 
 function findRoot(target) {
@@ -1414,7 +1575,7 @@ function refreshFind({ reset = false, scroll = false } = {}) {
 function openFind({ replace = false } = {}) {
     closeOutlineDrawer({ restore: false });
     if (replace && state.view === 'reader') closeReader();
-    if (replace) state.lastEditor = 'markdown';
+    if (replace && activeFormat() !== 'markdown') setEditFormat('markdown', { focus: false, explicit: false });
     const selected = window.getSelection()?.toString() || '';
     if (!state.findOpen && selected && selected.length <= 100 && !selected.includes('\n')) {
         elements.findInput.value = selected;
@@ -1441,7 +1602,7 @@ function closeFind() {
     elements.findBar.hidden = true;
     clearFindHighlights();
     if (state.view === 'reader') elements.viewReadButton.focus();
-    else (state.lastEditor === 'markdown' ? elements.markdownEditor : elements.richEditor).focus();
+    else focusActiveEditor();
 }
 
 function moveFind(direction) {
@@ -1459,6 +1620,7 @@ function replaceMarkdown(nextMarkdown, message) {
     state.replacementUndoMarkdown = state.markdown;
     state.replacementRedoMarkdown = null;
     elements.replaceUndo.hidden = false;
+    if (activeFormat() !== 'markdown') setEditFormat('markdown', { focus: false, explicit: false });
     const editor = elements.markdownEditor;
     editor.focus();
     const selection = window.getSelection();
@@ -1482,7 +1644,7 @@ function replaceMarkdown(nextMarkdown, message) {
 
 function replaceOneMatch() {
     const match = state.findMatches[state.findIndex];
-    if (!state.replaceOpen || !match) return;
+    if (!state.replaceOpen || !match || findTarget() !== 'markdown') return;
     const replacement = elements.replaceInput.value;
     replaceMarkdown(
         state.markdown.slice(0, match.start) + replacement + state.markdown.slice(match.end),
@@ -1491,7 +1653,7 @@ function replaceOneMatch() {
 }
 
 function replaceAllMatches() {
-    if (!state.replaceOpen || !state.findMatches.length) return;
+    if (!state.replaceOpen || !state.findMatches.length || findTarget() !== 'markdown') return;
     let updated = state.markdown;
     const replacement = elements.replaceInput.value;
     for (const match of [...state.findMatches].reverse()) {
@@ -1501,9 +1663,10 @@ function replaceAllMatches() {
 }
 
 function undoReplacement() {
-    if (state.replacementUndoMarkdown === null) return;
+    if (state.replacementUndoMarkdown === null || state.view === 'reader') return;
     if (state.replacementNativeUndo) {
         const previous = state.replacementUndoMarkdown;
+        if (activeFormat() !== 'markdown') setEditFormat('markdown', { focus: false, explicit: false });
         elements.markdownEditor.focus();
         document.execCommand('undo');
         if (state.markdown !== previous) setDocumentFromMarkdown(previous);
@@ -1520,7 +1683,7 @@ function undoReplacement() {
 }
 
 function redoReplacement() {
-    if (state.replacementRedoMarkdown === null) return;
+    if (state.replacementRedoMarkdown === null || state.view === 'reader') return;
     state.replacementUndoMarkdown = state.markdown;
     const next = state.replacementRedoMarkdown;
     state.replacementRedoMarkdown = null;
@@ -1616,6 +1779,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     state.recoveryKind = '';
     localImageCache.clear();
     clearReplacementUndo();
+    resetEditorViewState();
     renderDocName();
     elements.richEditor.innerHTML = '';
     elements.markdownEditor.textContent = '';
@@ -2070,6 +2234,7 @@ function loadDocumentData(data = {}) {
     state.recoveryLastSavedMarkdown = '';
     state.recoveryKind = '';
     renderDocName();
+    resetEditorViewState();
     const resolvedKind = inferDocumentKind(name, content, kind);
     state.currentFileKind = resolvedKind;
     if (resolvedKind === 'html') setDocumentFromHtml(content);
@@ -2082,6 +2247,7 @@ function loadDocumentData(data = {}) {
     renderStatusHint();
     persistDocument();
     openReader();
+    resetEditorViewState();
     announce(name ? `Opened ${name}` : 'Document opened');
 }
 
@@ -2198,9 +2364,9 @@ async function pasteFromClipboard() {
         renderDocName();
         if (html) setDocumentFromHtml(html);
         else setDocumentFromMarkdown(text);
-        elements.richEditor.focus();
+        focusActiveEditor();
     } catch {
-        elements.richEditor.focus();
+        focusActiveEditor();
         announce(`Press ${platformLabel('⌘')}V to paste here`);
     }
 }
@@ -2219,8 +2385,14 @@ function insertRichClipboard(event) {
 
 function insertPlainClipboard(event) {
     event.preventDefault();
-    document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') || '');
-    syncFromMarkdown();
+    const pasted = (event.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
+    if (!pasted) return;
+    const text = getMarkdownEditorText();
+    const { start, end } = markdownSelectionOffsets();
+    const next = text.slice(0, start) + pasted + text.slice(end);
+    if (next === text) return;
+    applySourceEdit(text, { markdown: next, selectionStart: start + pasted.length, selectionEnd: start + pasted.length });
+    if (state.markdown !== next) syncFromMarkdown();
 }
 
 const FORMAT_STATE_COMMANDS = ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList'];
@@ -2309,13 +2481,21 @@ function applySourceEdit(text, out) {
     while (suffix < max - prefix && text[text.length - 1 - suffix] === out.markdown[out.markdown.length - 1 - suffix]) suffix += 1;
     if (suffix > 0 && /[\udc00-\udfff]/.test(text[text.length - suffix])) suffix -= 1;
     const insert = out.markdown.slice(prefix, out.markdown.length - suffix);
+    if (activeFormat() !== 'markdown') setEditFormat('markdown', { focus: false, explicit: false });
     elements.markdownEditor.focus();
     setMarkdownSelection(prefix, text.length - suffix);
     // execCommand keeps the native undo stack intact; typing and command undo share it.
-    const done = insert ? document.execCommand('insertText', false, insert) : document.execCommand('delete');
-    if (!done || getMarkdownEditorText() !== out.markdown) {
-        elements.markdownEditor.textContent = out.markdown;
+    // insertText turns LF into <div> blocks here, so multi-line inserts go through escaped insertHTML.
+    const done = !insert
+        ? document.execCommand('delete')
+        : insert.includes('\n')
+            ? document.execCommand('insertHTML', false, escapeHtml(insert))
+            : document.execCommand('insertText', false, insert);
+    if (!done || getMarkdownEditorText() !== out.markdown || elements.markdownEditor.textContent !== out.markdown) {
+        setMarkdownEditorText(out.markdown);
         syncFromMarkdown();
+    } else {
+        ensureMarkdownEndSentinel();
     }
     setMarkdownSelection(out.selectionStart, out.selectionEnd);
 }
@@ -2431,7 +2611,7 @@ function richTaskItems(range) {
 function toggleRichTaskList() {
     const range = richSelectionRange();
     if (!range) {
-        announce('Place the cursor in the formatted pane first');
+        announce('Place the cursor in the text first');
         return false;
     }
     elements.richEditor.focus();
@@ -2442,7 +2622,7 @@ function toggleRichTaskList() {
         const after = richSelectionRange();
         items = after ? richTaskItems(after) : [];
         if (!items.length) {
-            announce('Could not make a list here · use the Markdown pane');
+            announce('Could not make a list here · switch to Markdown');
             syncFromRich();
             return false;
         }
@@ -2507,7 +2687,7 @@ function runRichCommand(id) {
     if (id === 'link') {
         const range = richSelectionRange();
         if (!range || range.collapsed) {
-            announce('Select text in the formatted pane to add a link');
+            announce('Select text to add a link');
             return false;
         }
         openLinkDialog(range);
@@ -2544,12 +2724,12 @@ function runEditorCommand(id, { pane } = {}) {
     if (active && active !== elements.markdownEditor && active !== elements.richEditor &&
         (active.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || active.closest?.('dialog, [role="dialog"]'))) return false;
     const target = pane || (active === elements.markdownEditor ? 'markdown'
-        : active === elements.richEditor ? 'rich' : state.lastEditor);
+        : active === elements.richEditor ? 'rich' : activeFormat());
     return target === 'markdown' ? runSourceCommand(id) : runRichCommand(id);
 }
 
 function runFormattingCommand(command) {
-    runEditorCommand(TOOLBAR_COMMAND_IDS[command] || command, { pane: 'rich' });
+    runEditorCommand(TOOLBAR_COMMAND_IDS[command] || command, { pane: activeFormat() });
 }
 
 function editorCommandFor(event) {
@@ -2708,6 +2888,22 @@ function jumpToHeading(item, returnFocus, list = jumpItems) {
         target.focus({ preventScroll: true });
         return;
     }
+    if (activeFormat() === 'rich') {
+        const heading = elements.richEditor.querySelectorAll('h1, h2, h3, h4, h5, h6')[item.index];
+        if (!heading) {
+            announce('Could not locate that heading');
+            returnFocus?.focus?.();
+            return;
+        }
+        elements.richEditor.focus({ preventScroll: true });
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        heading.scrollIntoView({ block: 'start' });
+        return;
+    }
     const lines = getMarkdownEditorText().split('\n');
     let line = item.line;
     if (line < 0 || line >= lines.length) {
@@ -2725,7 +2921,6 @@ function jumpToHeading(item, returnFocus, list = jumpItems) {
     elements.markdownEditor.focus();
     setMarkdownSelection(start, end);
     scrollMarkdownTo(start, end);
-    elements.richEditor.querySelectorAll('h1, h2, h3, h4, h5, h6')[item.index]?.scrollIntoView({ block: 'start' });
 }
 
 function handleJumpKeydown(event) {
@@ -2754,7 +2949,6 @@ let outlineTimer = null;
 let outlineForced = false;
 let outlineDrawerOpen = false;
 let outlineReturnFocus = null;
-let outlineLastScroll = '';
 let outlineMapper = null;
 let outlineMapperObserver = null;
 let outlineFrame = 0;
@@ -2848,7 +3042,7 @@ function scheduleOutline() {
 
 function outlineSource() {
     if (state.view === 'reader') return 'reader';
-    return outlineLastScroll || (state.lastEditor === 'markdown' ? 'markdown' : 'rich');
+    return activeFormat();
 }
 
 function outlineMarkdownOffsets() {
@@ -2988,9 +3182,7 @@ function bindOutlineEvents() {
     });
     elements.readerView.addEventListener('scroll', scheduleOutlineActive, { passive: true });
     elements.editView.addEventListener('scroll', (event) => {
-        if (event.target === elements.markdownEditor) outlineLastScroll = 'markdown';
-        else if (event.target === elements.richEditor) outlineLastScroll = 'rich';
-        else return;
+        if (event.target !== elements.markdownEditor && event.target !== elements.richEditor) return;
         scheduleOutlineActive();
     }, { capture: true, passive: true });
     if (typeof MutationObserver === 'function') {
@@ -2998,9 +3190,7 @@ function bindOutlineEvents() {
         outlineMapperObserver.observe(elements.markdownEditor, { childList: true, characterData: true, subtree: true });
     }
     elements.editView.addEventListener('focusin', (event) => {
-        if (event.target === elements.markdownEditor) outlineLastScroll = 'markdown';
-        else if (event.target === elements.richEditor) outlineLastScroll = 'rich';
-        else return;
+        if (event.target !== elements.markdownEditor && event.target !== elements.richEditor) return;
         scheduleOutlineActive();
     });
     OUTLINE_QUERY.addEventListener?.('change', () => {
@@ -3085,7 +3275,7 @@ const SHORTCUTS = [
     ['Numbered list', ['Mod', 'Shift', '7']], ['Bulleted list', ['Mod', 'Shift', '8']], ['Task list', ['Mod', 'Shift', '9']],
     ['Indent / outdent', ['Tab', 'Shift+Tab']],
     ['Find', ['Mod', 'F']], ['Next / previous', ['Mod', 'G']], ['Replace', ['Alt', 'Mod', 'F']],
-    ['Jump to heading', ['Mod', 'Shift', 'O']], ['Toggle outline', ['Mod', 'Alt', 'O']], ['Read / Edit', ['Mod', 'E']],
+    ['Jump to heading', ['Mod', 'Shift', 'O']], ['Toggle outline', ['Mod', 'Alt', 'O']], ['Read / Edit', ['Mod', 'E']], ['Switch Rich text / Markdown', ['Mod', 'Shift', 'E']],
     ['Open file', ['Mod', 'O']], ['Save', ['Mod', 'S']], ['Save As', ['Mod', 'Shift', 'S']],
     ['Copy Markdown', ['Mod', 'Shift', 'C']], ['Print', ['Mod', 'P']], ['New document', ['Mod', 'N']],
     ['Settings', ['Mod', ',']], ['Shortcut help', ['Mod', '/']]
@@ -3264,10 +3454,10 @@ function handleGlobalKeydown(event) {
         if (runSourceCommand(event.shiftKey ? 'outdent' : 'indent', { quiet: true })) event.preventDefault();
         return;
     }
-    if (modifier && key === 'z' && !inFindInput && !state.replacementNativeUndo && event.shiftKey && state.replacementRedoMarkdown !== null) {
+    if (modifier && key === 'z' && !inFindInput && state.view !== 'reader' && !state.replacementNativeUndo && event.shiftKey && state.replacementRedoMarkdown !== null) {
         event.preventDefault();
         redoReplacement();
-    } else if (modifier && key === 'z' && !inFindInput && !state.replacementNativeUndo && !event.shiftKey && state.replacementUndoMarkdown !== null) {
+    } else if (modifier && key === 'z' && !inFindInput && state.view !== 'reader' && !state.replacementNativeUndo && !event.shiftKey && state.replacementUndoMarkdown !== null) {
         event.preventDefault();
         undoReplacement();
     } else if (modifier && key === 'f') {
@@ -3282,6 +3472,9 @@ function handleGlobalKeydown(event) {
     } else if (modifier && key === ',') {
         event.preventDefault();
         toggleSettings();
+    } else if (modifier && event.shiftKey && !event.altKey && key === 'e') {
+        event.preventDefault();
+        toggleFormat();
     } else if (modifier && key === 'e') {
         event.preventDefault();
         toggleReader();
@@ -3351,6 +3544,7 @@ function setupDesktopIntegration() {
             if (!jumpOpen() && !state.settingsOpen) toggleOutline();
         }
         else if (action === 'toggle-reader') toggleReader();
+        else if (action === 'toggle-format') toggleFormat();
         else if (action === 'print-document' || action === 'print') printDocument();
         else if (action === 'copy-formatted') copyFormatted();
         else if (action === 'show-shortcuts') showShortcutHelp();
@@ -3400,7 +3594,6 @@ function bindEvents() {
     });
     elements.richEditor.addEventListener('paste', insertRichClipboard);
     elements.richEditor.addEventListener('focus', () => {
-        state.lastEditor = 'rich';
         refreshFind({ reset: true });
         elements.richPane.classList.add('is-focused');
         renderEmptyState();
@@ -3414,11 +3607,13 @@ function bindEvents() {
     elements.markdownEditor.addEventListener('paste', insertPlainClipboard);
     elements.markdownEditor.addEventListener('scroll', syncMarkdownScroll);
     elements.markdownEditor.addEventListener('focus', () => {
-        state.lastEditor = 'markdown';
         refreshFind({ reset: true });
         elements.markdownPane.classList.add('is-focused');
     });
     elements.markdownEditor.addEventListener('blur', () => elements.markdownPane.classList.remove('is-focused'));
+    // Keep the editor's focus and selection through a real mouse click on the toggle.
+    elements.toggleFormatButton?.addEventListener('mousedown', (event) => event.preventDefault());
+    elements.toggleFormatButton?.addEventListener('click', toggleFormat);
     elements.richHelpButton.addEventListener('click', () => {
         const open = elements.richHelpButton.getAttribute('aria-expanded') === 'true';
         elements.richHelpButton.setAttribute('aria-expanded', String(!open));
@@ -3429,7 +3624,7 @@ function bindEvents() {
         else if (state.sourceGuardMode === 'converted') {
             const note = document.createElement('p');
             note.className = 'guard-help-note';
-            note.textContent = 'Formatted edits can simplify comments, link and footnote definitions, and YAML front matter. The Markdown pane preserves exact source.';
+            note.textContent = 'Formatted edits can simplify comments, link and footnote definitions, and YAML front matter. Markdown preserves exact source.';
             elements.sourceGuard.prepend(note);
         }
         else showSourceGuard('help');
@@ -3464,7 +3659,7 @@ function bindEvents() {
     elements.downloadButton.addEventListener('click', saveMarkdown);
     elements.clearButton.addEventListener('click', handleClear);
     elements.openButton.addEventListener('click', openDocument);
-    elements.viewEditButton.addEventListener('click', closeReader);
+    elements.viewEditButton.addEventListener('click', () => closeReader({ focus: true }));
     elements.viewReadButton.addEventListener('click', openReader);
     elements.settingsButton.addEventListener('click', openSettings);
     elements.settingsClose.addEventListener('click', closeSettings);
@@ -3510,7 +3705,7 @@ function bindEvents() {
 function updateScrolledChrome() {
     const top = state.view === 'reader'
         ? elements.readerView.scrollTop
-        : Math.max(elements.richEditor.scrollTop, elements.markdownEditor.scrollTop);
+        : activeEditorElement().scrollTop;
     elements.app.classList.toggle('is-scrolled', top > 2);
 }
 
@@ -3553,6 +3748,7 @@ function initialize() {
         state.currentFileName = legacyMeta.name;
         state.recoveredDocument = true;
     }
+    renderFormat();
     setDocumentFromMarkdown(savedDocument, { persist: false });
     if (validSnapshot) {
         state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;

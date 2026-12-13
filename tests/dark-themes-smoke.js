@@ -146,7 +146,7 @@ async function main() {
           activeFindInk: appStyle.getPropertyValue('--find-active-ink').trim(),
           appText: get(app, 'color'), readerText: get(paragraph, 'color'), outlineBg: get(outline, 'backgroundColor'),
           outlineText: get(outlineRow, 'color'), outlineTextBg: get(outlineRow, 'backgroundColor'),
-          tertiaryText: get(document.querySelector('.pane-header'), 'color'),
+          tertiaryText: get(document.querySelector('.edit-header'), 'color'),
           link: get(anchor, 'color'), primaryButtonText: get(button, 'color'), primaryButtonBg: get(button, 'backgroundColor'),
           syntaxMarker: get(marker, 'color'), syntaxMarkerOpacity: get(marker, 'opacity'), markdownBg: get(document.getElementById('markdownPane'), 'backgroundColor'),
           codeKeyword: get(keyword, 'color'), codeBg: get(reader.querySelector('pre'), 'backgroundColor'),
@@ -203,6 +203,7 @@ async function main() {
       await capture(theme, 'reader');
 
       await evaluate(win, `(() => { document.getElementById('findClose').click(); closeReader();
+        if (!document.getElementById('markdownEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
         document.getElementById('markdownEditor').focus(); openFind();
         const input = document.getElementById('findInput'); input.value = 'contrast'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       assert.equal(await evaluate(win, 'state.view'), 'edit', `${theme} Edit capture should show the editor`);

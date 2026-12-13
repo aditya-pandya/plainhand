@@ -18,6 +18,8 @@ function evaluate(win, js) { return win.webContents.executeJavaScript(js); }
 function key(win, key, { shift = false, alt = false, target = 'markdownEditor' } = {}) {
   return evaluate(win, `(() => {
     const input = document.getElementById(${JSON.stringify(target)});
+    if (['markdownEditor', 'richEditor'].includes(input.id) && !input.getClientRects().length) document.getElementById('toggleFormatButton').click();
+    if (!input.getClientRects().length) throw new Error('Shortcut target is hidden: ' + input.id);
     input.focus();
     const event = new KeyboardEvent('keydown', { key: ${JSON.stringify(key)},
       code: ${JSON.stringify(/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : '')},
@@ -114,7 +116,7 @@ async function main() {
     await evaluate(win, `setPreference('appearance', 'auto')`);
 
     const fixture = 'alpha alpha ALPHA alpha';
-    await evaluate(win, `closeReader(); setDocumentFromMarkdown(${JSON.stringify(fixture)}); document.getElementById('markdownEditor').focus(); setMarkdownSelection(0, 0);`);
+    await evaluate(win, `closeReader(); document.getElementById('toggleFormatButton').click(); setDocumentFromMarkdown(${JSON.stringify(fixture)}); document.getElementById('markdownEditor').focus(); setMarkdownSelection(0, 0);`);
     const openFind = await key(win, 'f');
     assert.equal(openFind.prevented, true, 'Cmd/Ctrl+F should be handled by the renderer');
     assert.equal(openFind.findOpen, true, 'Cmd/Ctrl+F should open Find');
@@ -126,7 +128,7 @@ async function main() {
         index: state.findIndex, matches: state.findMatches.length };
     })()`);
     assert.equal(findState.count, '1 of 4', 'Find should count case-insensitive source occurrences');
-    assert.equal(findState.scope, 'Formatted', 'Find scope should identify the active formatted editor');
+    assert.equal(findState.scope, 'Markdown', 'Find scope should identify the active Markdown editor');
     assert.equal(findState.matches, 4, 'all four source occurrences should be indexed');
     const next = await key(win, 'g', { target: 'findInput' });
     assert.equal(next.prevented, true, 'Cmd/Ctrl+G should be handled while Find is focused');
@@ -213,7 +215,7 @@ async function main() {
       preference: state.preferences.outlineHidden, headings: document.querySelectorAll('.outline-item').length })`);
     assert.equal(restoredOutline.preference, true, 'hidden outline preference should survive reload');
     assert.equal(restoredOutline.hidden, true, 'reloaded desktop window should keep the outline hidden');
-    const outlineToggle = await key(win, 'o', { alt: true, target: 'markdownEditor' });
+    const outlineToggle = await key(win, 'o', { alt: true, target: 'viewReadButton' });
     assert.equal(outlineToggle.prevented, true, 'Cmd/Ctrl+Alt+O should toggle the outline');
     assert.equal(await evaluate(win, `document.getElementById('outlinePanel').hidden`), false,
       'outline shortcut should restore the panel');
@@ -285,10 +287,9 @@ async function main() {
       });
     win.webContents.debugger.detach();
 
-    // Active outline tracking should follow the pane the user is working in,
-    // even when its scroll position was not the pane scrolled most recently.
+    // Active outline tracking follows the visible editor through format switches.
     const tallSections = Array.from({ length: 8 }, (_, i) => `## Section ${i + 1}\n\n${'Body text.\n\n'.repeat(12)}`).join('\n');
-    await evaluate(win, `setDocumentFromMarkdown(${JSON.stringify(tallSections)});`);
+    await evaluate(win, `closeReader(); if (!document.getElementById('markdownEditor').getClientRects().length) document.getElementById('toggleFormatButton').click(); setDocumentFromMarkdown(${JSON.stringify(tallSections)});`);
     await evaluate(win, `new Promise(resolve => setTimeout(resolve, 220))`);
     await evaluate(win, `(() => { const source = document.getElementById('markdownEditor'); source.focus();
       source.scrollTop = source.scrollHeight; source.dispatchEvent(new Event('scroll', { bubbles: true })); })()`);
@@ -297,7 +298,7 @@ async function main() {
     await evaluate(win, `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     assert.equal(await evaluate(win, `document.querySelector('.outline-item[aria-current="true"]')?.textContent`),
       'Section 8', 'scrolling the Markdown pane should mark its current section');
-    await evaluate(win, `(() => { const rich = document.getElementById('richEditor'); rich.scrollTop = 0; rich.focus();
+    await evaluate(win, `(() => { document.getElementById('toggleFormatButton').click(); const rich = document.getElementById('richEditor'); rich.scrollTop = 0; rich.focus();
       // A hidden Electron window updates activeElement but omits Chromium's
       // native focusin event; dispatch the event the app listens for.
       rich.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`);
@@ -306,7 +307,7 @@ async function main() {
     await evaluate(win, `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     assert.equal(await evaluate(win, `document.querySelector('.outline-item[aria-current="true"]')?.textContent`),
       'Section 1', 'changing focus to Rich text should track that pane instead of stale Markdown scroll state');
-    await evaluate(win, `(() => { const source = document.getElementById('markdownEditor'); source.focus();
+    await evaluate(win, `(() => { document.getElementById('toggleFormatButton').click(); const source = document.getElementById('markdownEditor'); source.focus();
       source.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`);
     await evaluate(win, `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     assert.equal(await evaluate(win, `document.querySelector('.outline-item[aria-current="true"]')?.textContent`),
@@ -320,7 +321,7 @@ async function main() {
     // Rich text strips Markdown syntax before matching. Replacement offsets
     // must still map back to source without introducing empty lines.
     const richFixture = 'alpha alpha ALPHA\n\n**alpha**';
-    await evaluate(win, `setDocumentFromMarkdown(${JSON.stringify(richFixture)}); document.getElementById('richEditor').focus();`);
+    await evaluate(win, `document.getElementById('toggleFormatButton').click(); setDocumentFromMarkdown(${JSON.stringify(richFixture)}); document.getElementById('richEditor').focus();`);
     await key(win, 'f', { alt: true, target: 'richEditor' });
     await evaluate(win, `document.getElementById('findInput').value = 'alpha';
       document.getElementById('findInput').dispatchEvent(new Event('input', { bubbles: true }));
