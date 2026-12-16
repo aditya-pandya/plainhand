@@ -742,7 +742,8 @@ kbd {
 .edit-header {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
+    /* No wrap above the phone layout: the toolbar scrolls instead, so the switch never drops to its own line in Rich. */
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
     gap: 4px 12px;
@@ -750,76 +751,94 @@ kbd {
     padding: 6px var(--header-pad);
 }
 
-.edit-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-}
-
-.workspace[data-format="markdown"] #richLabel,
-.workspace:not([data-format="markdown"]) #markdownLabel,
 .workspace[data-format="markdown"] .rich-only {
     display: none;
 }
 
-.format-toggle {
+/* Trailing Rich text [switch] Markdown control. Every part is a 36px-tall hit target with no gaps between them.
+   Weight is constant so nothing shifts between modes; only colour and the thumb move. */
+.format-switch {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+    height: 36px;
+    margin-left: auto;
+    padding-left: 12px;
+    border-left: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.format-side {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 0 10px 0 8px;
-    border: 1px solid var(--border-color);
-    border-radius: 999px;
-    background: transparent;
+    height: 36px;
+    padding: 0 4px;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 12.5px;
-    font-weight: 600;
-    transition: background var(--t-2) var(--ease-out), color var(--t-2) var(--ease-out), border-color var(--t-2) var(--ease-out);
+    user-select: none;
 }
 
-.format-toggle::before {
-    content: "⇄";
-    font-size: 14px;
-    line-height: 1;
-}
-
-.format-toggle:hover,
-.format-toggle:focus-visible {
-    border-color: var(--text-tertiary);
-    background: var(--surface-hover);
+.workspace:not([data-format="markdown"]) #richLabel,
+.workspace[data-format="markdown"] #markdownLabel {
     color: var(--text-primary);
 }
 
-.pane-label {
+.format-side:hover { color: var(--text-primary); }
+
+/* The button is the transparent 36x36 hit area; ::before draws the visible 28x16 pill. */
+.format-toggle {
     position: relative;
-    color: var(--text-tertiary);
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.format-toggle::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 1px solid var(--text-tertiary);
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+    transition: border-color var(--t-2) var(--ease-out);
+}
+
+.format-thumb {
+    position: absolute;
+    top: 50%;
+    left: calc(50% - 11px);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    transform: translateY(-50%);
+    transition: transform var(--t-3) var(--ease-out);
+}
+
+.format-toggle[aria-checked="true"] .format-thumb { transform: translate(12px, -50%); }
+
+.format-toggle:hover::before { border-color: var(--text-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+    .format-thumb,
+    .format-toggle::before { transition: none; }
+}
+
+.pane-label {
     font-size: 12.5px;
     font-weight: 600;
     white-space: nowrap;
     transition: color var(--t-3) var(--ease-out);
-}
-
-.pane-label::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: -14px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-primary);
-    opacity: 0;
-    transform: translateY(-50%) scale(0.2);
-    transition: opacity var(--t-3) var(--ease-out), transform var(--t-4) var(--ease-spring);
-}
-
-/* The labels live in .edit-header, a sibling of the panes, so focus is read from the workspace. */
-.workspace:has(.rich-pane.is-focused) #richLabel::before,
-.workspace:has(.markdown-pane.is-focused) #markdownLabel::before {
-    opacity: 1;
-    transform: translateY(-50%) scale(1);
 }
 
 .pane-info {
@@ -877,11 +896,6 @@ kbd {
     .source-guard { align-items: flex-start; flex-wrap: wrap; padding: 12px 20px; }
     .source-guard-copy { flex-basis: 100%; }
     .source-guard-actions { flex-wrap: wrap; }
-}
-
-.workspace:has(.rich-pane.is-focused) #richLabel,
-.workspace:has(.markdown-pane.is-focused) #markdownLabel {
-    color: var(--text-primary);
 }
 
 .pane-actions {
@@ -2037,18 +2051,31 @@ kbd {
     .workspace { --edit-gutter: 16px; }
     .reader { --reader-gutter: 16px; }
 
+    /* The first row is a fixed 36px line pinned to the top, so the switch stays put when the tools row disappears. */
     .edit-header {
+        flex-wrap: wrap;
+        align-content: flex-start;
         min-height: 44px;
         padding-block: 4px;
+        column-gap: 4px;
     }
 
     /* Toggle and Copy share the first row; the toolbar gets the full second row. */
     .edit-header .pane-actions { display: contents; }
 
-    .edit-header .copy-action { order: 1; }
+    .edit-header .copy-action {
+        order: 1;
+        padding-inline: 12px;
+    }
+    .edit-header .pane-info { order: 2; }
+
+    .edit-header .format-switch {
+        order: 3;
+        padding-left: 6px;
+    }
 
     .edit-header .format-toolbar {
-        order: 2;
+        order: 4;
         flex: 1 1 100%;
         justify-content: space-between;
     }

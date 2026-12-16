@@ -99,6 +99,8 @@ const elements = {
     richHelpButton: document.getElementById('richHelpButton'),
     markdownPane: document.getElementById('markdownPane'),
     toggleFormatButton: document.getElementById('toggleFormatButton'),
+    richLabel: document.getElementById('richLabel'),
+    markdownLabel: document.getElementById('markdownLabel'),
     markdownEditor: document.getElementById('markdownEditor'),
     markdownHighlight: document.getElementById('markdownHighlight'),
     readerView: document.getElementById('readerView'),
@@ -1342,9 +1344,8 @@ function renderFormat() {
     elements.richPane.hidden = format !== 'rich';
     elements.markdownPane.hidden = format !== 'markdown';
     if (elements.toggleFormatButton) {
-        elements.toggleFormatButton.textContent = target;
         elements.toggleFormatButton.title = `Switch to ${target} (${platformLabel(IS_MAC ? '⌘⇧E' : 'Ctrl+Shift+E')})`;
-        elements.toggleFormatButton.setAttribute('aria-label', `Switch to ${target}`);
+        elements.toggleFormatButton.setAttribute('aria-checked', String(format === 'markdown'));
     }
 }
 
@@ -3614,6 +3615,13 @@ function bindEvents() {
     // Keep the editor's focus and selection through a real mouse click on the toggle.
     elements.toggleFormatButton?.addEventListener('mousedown', (event) => event.preventDefault());
     elements.toggleFormatButton?.addEventListener('click', toggleFormat);
+    // Side labels are pointer-only hit targets: clicking the active side is a no-op, the other side selects it.
+    for (const [label, format] of [[elements.richLabel, 'rich'], [elements.markdownLabel, 'markdown']]) {
+        label?.addEventListener('mousedown', (event) => event.preventDefault());
+        label?.addEventListener('click', () => {
+            if (state.view === 'edit' && activeFormat() !== format) setEditFormat(format);
+        });
+    }
     elements.richHelpButton.addEventListener('click', () => {
         const open = elements.richHelpButton.getAttribute('aria-expanded') === 'true';
         elements.richHelpButton.setAttribute('aria-expanded', String(!open));

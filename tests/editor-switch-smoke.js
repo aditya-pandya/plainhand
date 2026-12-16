@@ -21,6 +21,10 @@ async function visible(win) {
 async function expectEditor(win, format) {
   await settle(win);
   assert.deepEqual(await visible(win), { rich: format === 'rich', markdown: format === 'markdown', reader: false }, 'Edit should expose exactly the selected editor');
+  const control = await js(win, `(() => { const button = elements.toggleFormatButton; return { role: button.getAttribute('role'), checked: button.getAttribute('aria-checked'), labels: ['richLabel', 'markdownLabel'].map(id => { const e = document.getElementById(id); return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }) }; })()`);
+  assert.equal(control.role, 'switch');
+  assert.equal(control.checked, String(format === 'markdown'), 'switch state follows the active editor');
+  assert.deepEqual(control.labels, [true, true], 'both format labels remain visible');
 }
 async function screenshot(win, name) {
   await js(win, `getSelection().removeAllRanges(); ['richEditor', 'markdownEditor', 'readerView'].forEach(id => { document.getElementById(id).scrollTop = 0; });`);
@@ -40,6 +44,14 @@ async function main() {
     await click(win, 'viewEditButton');
     let format = (await visible(win)).markdown ? 'markdown' : 'rich';
     await expectEditor(win, format);
+    for (const selected of ['markdown', 'rich', 'markdown', 'rich']) {
+      await click(win, selected === 'rich' ? 'richLabel' : 'markdownLabel');
+      format = selected;
+      await expectEditor(win, selected);
+      await click(win, selected === 'rich' ? 'richLabel' : 'markdownLabel');
+      await expectEditor(win, selected);
+      assert.equal(await js(win, 'state.markdown'), exact, 'label selection preserves exact source, including repeated active selection');
+    }
     for (let n = 0; n < 6; n++) {
       if (n % 2) assert.equal(await shortcut(win, 'e', true), true, 'format shortcut should be handled');
       else await click(win, 'toggleFormatButton');
@@ -64,6 +76,16 @@ async function main() {
     await click(win, 'viewEditButton');
     await expectEditor(win, 'markdown');
     await click(win, 'toggleFormatButton'); format = 'rich';
+
+    // The source guard can choose Markdown without going through the switch.
+    await js(win, `setDocumentFromMarkdown(${JSON.stringify(exact)}); elements.richEditor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'X', bubbles: true, cancelable: true }));`);
+    assert.equal(await js(win, 'elements.sourceGuard.hidden'), false, 'source-sensitive rich edits show the guard');
+    await js(win, `const safeAction = [...elements.sourceGuard.querySelectorAll('button')].find(button => button.textContent.trim() === 'Edit in Markdown'); safeAction.click();`);
+    format = 'markdown';
+    await expectEditor(win, 'markdown');
+    assert.equal(await js(win, 'state.markdown'), exact, 'guard routing preserves source');
+    await click(win, 'richLabel'); format = 'rich';
+    await expectEditor(win, 'rich');
 
     const longDocument = Array.from({ length: 80 }, (_, n) => `## Section ${n + 1}\n\nA paragraph of working notes about research, writing, and the next useful action.\n`).join('\n');
     await js(win, `setDocumentFromMarkdown(${JSON.stringify(longDocument)});`);
@@ -145,9 +167,10 @@ async function main() {
     await screenshot(win, 'rich');
     await click(win, 'toggleFormatButton'); format = 'markdown';
     await screenshot(win, 'markdown');
-    for (const width of [1280, 320, 375, 430, 640]) {
+    for (const width of [1280, 320, 375, 430, 640, 720, 899, 900, 940, 1024]) {
       win.setContentSize(width, 850);
       await settle(win);
+      let previousSwitchRect;
       for (const selected of ['markdown', 'rich']) {
         if (format !== selected) { await click(win, 'toggleFormatButton'); format = selected; }
         await expectEditor(win, selected);
@@ -155,6 +178,12 @@ async function main() {
         assert.ok(layout.scroll <= layout.viewport + 1, `no page overflow at ${width}px: ${JSON.stringify(layout)}`);
         assert.ok(layout.width > 150 && layout.left >= 0 && layout.right <= layout.viewport + 1, `editor fits ${width}px`);
         assert.ok(layout.toggleWidth > 0 && layout.toggleRight <= layout.viewport + 1, 'format control remains reachable');
+        const switchRect = await js(win, `(() => { const ids = ['richLabel', 'toggleFormatButton', 'markdownLabel']; const rects = ids.map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }); return rects; })()`);
+        for (const rect of switchRect) assert.ok(rect.left >= 0 && rect.right <= width + 1 && rect.right > rect.left, 'format labels and switch fit the viewport');
+        for (let i = 1; i < switchRect.length; i++) assert.ok(switchRect[i - 1].right <= switchRect[i].left + 1, 'format labels and switch do not collide');
+        if (previousSwitchRect) switchRect.forEach((rect, i) => { for (const key of ['left', 'right', 'top', 'bottom']) assert.ok(Math.abs(rect[key] - previousSwitchRect[i][key]) <= 1, `format switch position remains stable at ${width}px: ${JSON.stringify({ previousSwitchRect, switchRect })}`); });
+        previousSwitchRect = switchRect;
+
       }
       for (const view of ['reader', 'edit']) {
         await click(win, view === 'reader' ? 'viewReadButton' : 'viewEditButton');
