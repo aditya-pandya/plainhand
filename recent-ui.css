@@ -1,0 +1,95 @@
+.empty-key.empty-recent[hidden] { display: none; }
+.empty-key.empty-recent {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+.empty-key.empty-recent:hover,
+.empty-key.empty-recent:focus-visible { color: var(--accent-primary); }
+@media (max-width: 360px) {
+    .empty-key.empty-recent kbd { display: none; }
+}
+
+.recent-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-height: min(480px, calc(100vh - 24px));
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-float);
+    font-family: var(--font-sans);
+    overflow: hidden;
+}
+.recent-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: pop-in var(--t-3) var(--ease-out-expo);
+}
+.recent-dialog::backdrop { background: color-mix(in srgb, var(--text-primary) 22%, transparent); }
+.recent-title {
+    margin: 0;
+    padding: 16px 16px 8px;
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 500;
+}
+.recent-list {
+    margin: 0;
+    padding: 0 8px;
+    list-style: none;
+    overflow-y: auto;
+    min-height: 0;
+}
+.recent-item {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 36px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.recent-item:hover { background: var(--surface-hover); }
+.recent-item[aria-current="true"] { color: var(--accent-primary); }
+.recent-item:focus-visible,
+.recent-action:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.recent-empty {
+    margin: 0;
+    padding: 4px 16px 12px;
+    color: var(--text-tertiary);
+    font-size: 0.9rem;
+}
+.recent-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 8px 8px;
+}
+.recent-action {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.recent-action:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+.recent-action:disabled { visibility: hidden; }
+.recent-action.is-danger:hover:not(:disabled) { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+    .recent-dialog[open] { animation: none; }
+}

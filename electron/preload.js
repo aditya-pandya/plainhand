@@ -3,6 +3,12 @@ let lastNeedsPrompt = null;
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   isElectron: true,
+  listRecentFiles: () => ipcRenderer.invoke('desktop:list-recent-files'),
+  openRecentFile: (id) => ipcRenderer.invoke('desktop:open-recent-file', id),
+  clearRecentFiles: () => ipcRenderer.invoke('desktop:clear-recent-files'),
+  setActiveFile: (id) => ipcRenderer.invoke('desktop:set-active-file', id),
+  revealFile: () => ipcRenderer.invoke('desktop:reveal-file'),
+  exportPDF: (options) => ipcRenderer.invoke('desktop:export-pdf', options),
   openFile: () => ipcRenderer.invoke('desktop:open-file'),
   saveFile: (options) => ipcRenderer.invoke('desktop:save-file', options),
   writeFile: (options) => ipcRenderer.invoke('desktop:write-file', options),

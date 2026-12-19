@@ -6,7 +6,12 @@ const projectRoot = path.join(__dirname, '..');
 
 function syncStaticFrontend() {
   const outputDir = path.join(projectRoot, 'src-tauri', 'dist');
-  const files = ['index.html', 'styles.css', 'app.js', 'clear-storage.html', 'favicon.svg'];
+  const files = [
+    'index.html', 'styles.css', 'app.js', 'clear-storage.html', 'favicon.svg',
+    'editor-commands.js', 'browser-files.js',
+    'source-preservation.js', 'reading-edit.js', 'navigation.js', 'appearance.js',
+    'recent-ui.js', 'appearance.css', 'navigation.css', 'recent-ui.css'
+  ];
   const directories = ['assets', 'vendor'];
 
   fs.rmSync(outputDir, { recursive: true, force: true });

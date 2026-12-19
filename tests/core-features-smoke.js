@@ -121,7 +121,7 @@ async function main() {
     assert.equal(jumpState.selected, '# Same', 'choosing a duplicate heading should select its exact source line');
     assert.equal(jumpState.after, jumpState.before, 'jumping must not mutate Markdown');
 
-    await evaluate(win, `setDocumentFromMarkdown('Print me'); closeReader(); window.__printCalls = 0; window.print = () => { window.__printCalls += 1; }; printDocument();`);
+    await evaluate(win, `(async () => { setDocumentFromMarkdown('Print me'); closeReader(); window.__printCalls = 0; await new Promise(resolve => { window.print = () => { window.__printCalls += 1; resolve(); }; printDocument(); }); })()`);
     const printDuring = await evaluate(win, `({ calls: window.__printCalls, view: state.view })`);
     assert.equal(printDuring.calls, 1, 'print action should invoke the native print surface');
     assert.equal(printDuring.view, 'edit', 'printing should preserve the app view state');

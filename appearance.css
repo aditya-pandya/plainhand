@@ -1,0 +1,125 @@
+/* Appearance: typeface, line spacing, margins, Focus mode and print typography.
+   Loaded after styles.css. The Markdown editor and its highlight layer keep their own monospace metrics. */
+
+/* Typography. One set of custom properties on #app, read by the rich editor and the Reader only. */
+
+#app {
+    --doc-font: var(--font-display);
+    --doc-scale: 1.125;
+    --doc-opsz: "opsz" 18;
+    --doc-leading: 1.62;
+}
+
+#app[data-typeface="sans"] { --doc-font: var(--font-sans); --doc-scale: 1.0625; --doc-opsz: normal; }
+#app[data-typeface="mono"] { --doc-font: var(--font-mono); --doc-scale: 0.9375; --doc-opsz: normal; }
+#app[data-leading="1.45"] { --doc-leading: 1.45; }
+#app[data-leading="1.8"] { --doc-leading: 1.8; }
+
+#app .rich-editor,
+#app .reader {
+    font-family: var(--doc-font);
+    font-size: calc(var(--document-text-size) * var(--doc-scale));
+    font-variation-settings: var(--doc-opsz);
+    line-height: var(--doc-leading);
+}
+
+#app[data-typeface="mono"] .reader,
+#app[data-typeface="mono"] .rich-editor { hanging-punctuation: none; }
+
+/* Margins. The gutter is the only thing that changes, so Edit, Markdown and Reader keep the same left edge.
+   Standard sets nothing and keeps the existing responsive gutters. */
+
+#app[data-margins="narrow"] .workspace { --edit-gutter: clamp(16px, 4vw, 24px); }
+#app[data-margins="narrow"] .reader { --reader-gutter: clamp(16px, 4vw, 24px); }
+#app[data-margins="wide"] .workspace { --edit-gutter: clamp(28px, 9vw, 96px); }
+#app[data-margins="wide"] .reader { --reader-gutter: clamp(28px, 9vw, 96px); }
+
+/* Wide margins must not squeeze the toolbar: the header keeps a gutter no larger than the standard one. */
+#app[data-margins="wide"] .edit-header { padding-inline: min(var(--header-pad), clamp(16px, 5vw, 48px)); }
+
+/* Settings rows added here: typeface names shown in their own face, one-shot commands outlined. */
+
+.setting-option[data-setting-key="typeface"][data-setting-value="serif"] { font-family: var(--font-display); font-size: 14px; }
+.setting-option[data-setting-key="typeface"][data-setting-value="sans"] { font-family: var(--font-sans); }
+.setting-option[data-setting-key="typeface"][data-setting-value="mono"] { font-family: var(--font-mono); font-size: 12px; }
+
+.setting-option[data-setting-key="focusMode"],
+.setting-option[data-setting-key="exportPdf"] {
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.setting-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Focus mode. Chrome fades with opacity only, so nothing reflows when it comes and goes.
+   The outline is hidden (it is a column, so the page recentres once on entry and once on exit). */
+
+@media screen {
+    #app[data-focus="on"] .outline,
+    #app[data-focus="on"] .outline-backdrop { display: none !important; }
+
+    #app[data-focus="on"] :is(.topbar, .statusbar, .edit-header, .reader-actions) {
+        transition: opacity 320ms var(--ease-out, ease);
+    }
+
+    /* A save problem (conflict, draft not saved) stays on screen; it is the one status that must not hide. */
+    #app[data-focus="on"]:not([data-focus-awake="on"]) :is(.topbar, .statusbar, .edit-header, .reader-actions):not(:hover):not(:focus-within):not(:has([data-state="warning"])) {
+        opacity: 0;
+    }
+
+    @media (hover: none) {
+        #app[data-focus="on"]:not([data-focus-awake="on"]) :is(.topbar, .statusbar, .edit-header, .reader-actions):not(:focus-within) {
+            pointer-events: none;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        #app[data-focus="on"] :is(.topbar, .statusbar, .edit-header, .reader-actions) { transition: none; }
+    }
+}
+
+/* Print and PDF. The Reader is always the printed document, whatever the current view. */
+
+@page { size: auto; margin: 20mm 18mm; }
+
+@media print {
+    :root { color-scheme: light; }
+    html, body, #app, .inkdown { background: #fff !important; color: #000 !important; }
+    .reader-view, .reader-view[hidden] {
+        opacity: 1 !important;
+        transform: none !important;
+        filter: none !important;
+        transition: none !important;
+        animation: none !important;
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+    }
+    .reader-view *, .reader-view *::before, .reader-view *::after { transition: none !important; animation: none !important; }
+    .reader, .reader * { outline: none !important; box-shadow: none !important; }
+    .reader a, .reader a:visited { color: #000 !important; text-decoration: underline !important; -webkit-text-fill-color: currentColor; }
+    .reader pre, .reader code, .reader pre *, .reader code * { color: #000 !important; -webkit-text-fill-color: #000; }
+
+    #app .reader { font-size: 11pt !important; hanging-punctuation: none; orphans: 3; widows: 3; }
+    #app[data-typeface="mono"] .reader { font-size: 9.5pt !important; }
+    #app .reader h1 { font-size: 22pt; }
+    #app .reader h2 { font-size: 15pt; }
+    #app .reader h3 { font-size: 12.5pt; }
+
+    .reader :is(p, li, blockquote, dd, dt) { orphans: 3; widows: 3; }
+    .reader :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; break-inside: avoid; }
+    .reader :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, pre, blockquote, table) { break-before: avoid; }
+    .reader hr { break-after: avoid; border-color: #777 !important; color: #777; }
+
+    .reader :is(pre, blockquote, img, figure, tr) { break-inside: avoid; }
+    .reader pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; font-size: 0.85em; }
+    .reader code { overflow-wrap: anywhere; }
+    .reader img { max-width: 100%; height: auto; }
+
+    .reader table { width: 100%; break-inside: auto; border-collapse: collapse; }
+    .reader thead { display: table-header-group; }
+    .reader tfoot { display: table-footer-group; }
+    .reader :is(th, td) { overflow-wrap: anywhere; }
+
+    .reader li > :is(ul, ol) { break-before: avoid; }
+    .reader a { overflow-wrap: anywhere; }
+}

@@ -44,6 +44,21 @@ You do not have to take my word for it. Here is what you can check yourself:
 
 If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Plainhand.
 
+## 1.6.0-preview.1 (source only)
+
+The downloads above are 1.5.0-preview.1 and do not include the features below. Version 1.6.0-preview.1 exists only in this source tree. There is no signed or notarized 1.6.0 download yet. To try it, run it from source (see [Desktop Development](#desktop-development)).
+
+- **Edit from Reader.** Double-click a passage in Reader to edit it in place. Press Esc to return to Reader with your edit kept and the passage still in view.
+- **Reader navigation.** Footnotes link to their notes and back. Sections fold and unfold. After following a link or footnote, Back (Cmd+[ or Ctrl+[) returns to your previous place.
+- **Typography.** Settings cover typeface, line spacing, margins, reader width, text size and smart quotes.
+- **Focus mode.** Cmd+Shift+D (Ctrl+Shift+D) hides the surrounding controls. Esc or the same shortcut exits. The state is not saved.
+- **Print and PDF.** Print the rendered document or export a PDF. The Print header and page numbers setting is off by default.
+- **Finder.** File > Reveal in Finder shows the open file in the macOS app.
+- **Recent documents.** Open Recent lists files you opened or saved. In the macOS app, Clear Menu empties the list. In the browser, recents are kept as file handles in this browser's local storage, so Plainhand reopens a file without storing a copy of its contents. The browser may ask for permission again, and if you decline, the file does not open. The recent list has a clear button that removes the handles. Nothing is uploaded.
+- **Syntax preservation.** Markdown you do not touch keeps its original source, including spacing, comments and HTML blocks, when you edit another passage. Rich edits to a passage can still rewrite that passage's syntax. Unusual constructs the parser cannot map back to the source may be normalized.
+
+A future signed release with an opt-in updater is described in [docs/native-release.md](./docs/native-release.md). No signed downloads exist today.
+
 ## What It Does
 
 - Open Markdown, text, and HTML files in Read view

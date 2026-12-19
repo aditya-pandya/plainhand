@@ -11,6 +11,14 @@ const appFiles = [
   'app.js',
   'editor-commands.js',
   'browser-files.js',
+  'source-preservation.js',
+  'reading-edit.js',
+  'navigation.js',
+  'appearance.js',
+  'recent-ui.js',
+  'appearance.css',
+  'navigation.css',
+  'recent-ui.css',
   'favicon.svg',
 ];
 

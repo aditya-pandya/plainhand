@@ -108,8 +108,8 @@ async function main() {
         alignments: [...box.querySelectorAll('th')].map(cell => cell.getAttribute('align') || cell.style.textAlign || '') };
     })()`);
     assert.match(after.markdown, /Trailing paragraph stays semantic\. Edited\./, 'the authorized trailing paragraph edit should be present');
-    assert.match(after.markdown, /````[ \t]*js/, 'serializer should lengthen the JavaScript fence around literal triple backticks');
-    assert.match(after.markdown, /````[ \t]*c\+\+/, 'serializer should preserve c++ fence info and lengthen its delimiter');
+    assert.ok(after.markdown.includes('```js\nconst marker = "```";\n```'), 'valid untouched JavaScript fence and literal inline backticks stay exact');
+    assert.ok(after.markdown.includes('````c++\nauto text = "```";\n````'), 'untouched C++ fence and language info stay exact');
     assert.match(after.markdown, /\[.*\]\(\.\.\/docs\/guide\.md\)/, 'relative link destination should survive');
     assert.match(after.markdown, /\.\.\/images\/diagram\.png/, 'relative image source should survive');
     assert.deepEqual(after.alignments, ['left', 'right'], `left and right table alignment should survive formatted editing; serialized Markdown:\n${after.markdown}`);

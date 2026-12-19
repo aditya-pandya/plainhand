@@ -2,17 +2,24 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, shell } = require('electron');
 const pkg = require('../package.json');
+const { RecentFiles, DOCUMENT_EXTENSIONS, isDocumentPath } = require('./recent-files');
+const { pdfFilename, pdfOptions } = require('./pdf');
+const { configureUpdates } = require('./updates');
 const { resolveUserDataPath } = require('./user-data');
 const isMac = process.platform === 'darwin';
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:', 'mailto:']);
 const ALLOWED_RENDERER_PERMISSIONS = new Set(['clipboard-read']);
-const SUPPORTED_DOCUMENT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.html', '.htm']);
+const SUPPORTED_DOCUMENT_EXTENSIONS = DOCUMENT_EXTENSIONS;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 let deferredFilePath = null;
 let needsUnsavedPrompt = false;
 const openedDocumentPaths = new Set();
 const writableMarkdownPaths = new Set();
+const sessionDocuments = new Map();
+let recentFiles;
+let activeFilePath = null;
+let updates = null;
 
 function confirmDiscardChanges() {
   if (!needsUnsavedPrompt) return true;
@@ -39,6 +46,78 @@ function authorizeDocumentPath(filePath) {
   if (!SUPPORTED_DOCUMENT_EXTENSIONS.has(extension)) return;
   openedDocumentPaths.add(resolvedPath);
   if (extension === '.md' || extension === '.markdown') writableMarkdownPaths.add(resolvedPath);
+}
+
+function recordDocument(filePath) {
+  const resolvedPath = path.resolve(filePath);
+  if (!isDocumentPath(resolvedPath)) return undefined;
+  authorizeDocumentPath(resolvedPath);
+  const recentId = recentFiles.record(resolvedPath);
+  sessionDocuments.set(recentId, resolvedPath);
+  try {
+    if (isMac) app.addRecentDocument(resolvedPath);
+    buildMenu();
+  } catch {
+    console.warn('Could not refresh the recent documents menu');
+  }
+  return recentId;
+}
+
+async function readDocument(filePath) {
+  filePath = path.resolve(filePath);
+  if (!isDocumentPath(filePath)) throw new Error('Only Markdown, text, and HTML documents can be opened');
+  if (!(await fs.stat(filePath)).isFile()) throw new Error('Choose a document file');
+  const content = await fs.readFile(filePath, 'utf8');
+  const recentId = recordDocument(filePath);
+  return { canceled: false, filePath, name: path.basename(filePath), kind: inferDocumentKind(filePath, content), content, recentId };
+}
+
+function setActiveFile(recentId) {
+  activeFilePath = sessionDocuments.get(recentId) || null;
+  if (isMac) getPrimaryWindow()?.setRepresentedFilename(activeFilePath || '');
+  return { active: Boolean(activeFilePath) };
+}
+
+async function revealActiveFile() {
+  const filePath = activeFilePath;
+  if (!filePath) return { revealed: false };
+  try {
+    if (!(await fs.stat(filePath)).isFile() || activeFilePath !== filePath) return { revealed: false };
+    shell.showItemInFolder(filePath);
+    return { revealed: true };
+  } catch {
+    return { revealed: false };
+  }
+}
+
+function clearRecentFiles() {
+  const result = recentFiles.clear();
+  try {
+    if (isMac) app.clearRecentDocuments();
+    buildMenu();
+  } catch {
+    console.warn('Could not refresh the recent documents menu');
+  }
+  return result;
+}
+
+async function openFromSystem(filePath) {
+  const win = getPrimaryWindow();
+  if (!win || win.webContents.isLoadingMainFrame()) {
+    deferredFilePath = filePath;
+    if (!win && app.isReady()) createMainWindow();
+    return;
+  }
+  try {
+    const document = await readDocument(filePath);
+    if (!win.isDestroyed()) {
+      win.show();
+      win.focus();
+      win.webContents.send('open-file', document);
+    }
+  } catch {
+    dialog.showErrorBox('Could not open document', 'The document could not be read. It may have moved or been removed.');
+  }
 }
 
 function resolveRelativePath(baseFilePath, reference) {
@@ -162,6 +241,7 @@ function createMainWindow() {
     }
   });
 
+  mainWindow.on('closed', () => { activeFilePath = null; });
   mainWindow.on('close', event => {
     if (!confirmDiscardChanges()) event.preventDefault();
   });
@@ -189,18 +269,9 @@ function createMainWindow() {
 
   mainWindow.webContents.on('did-finish-load', async () => {
     if (deferredFilePath) {
-      try {
-        const content = await fs.readFile(deferredFilePath, 'utf8');
-        mainWindow.webContents.send('open-file', {
-          filePath: deferredFilePath,
-          name: path.basename(deferredFilePath),
-          content
-        });
-        authorizeDocumentPath(deferredFilePath);
-      } catch (err) {
-        console.error('Failed to read deferred file:', err);
-      }
+      const filePath = deferredFilePath;
       deferredFilePath = null;
+      await openFromSystem(filePath);
     }
   });
 }
@@ -211,6 +282,7 @@ function buildMenu() {
       label: app.name,
       submenu: [
         { role: 'about' },
+        ...(updates ? updates.menuItems() : []),
         { type: 'separator' },
         {
           label: 'Settings…',
@@ -240,7 +312,28 @@ function buildMenu() {
           accelerator: 'CommandOrControl+O',
           click: () => sendMenuAction('open-document')
         },
+        {
+          label: 'Open Recent',
+          submenu: [
+            ...recentFiles.list().map(({ id, name }) => ({
+              label: name, click: () => {
+                const filePath = recentFiles.resolve(id);
+                if (filePath) openFromSystem(filePath);
+              }
+            })),
+            ...(recentFiles.list().length ? [{ type: 'separator' }] : []),
+            { label: 'Clear Menu', enabled: recentFiles.list().length > 0, click: () => {
+              try { clearRecentFiles(); } catch { dialog.showErrorBox('Could not clear recent documents', 'Please try again.'); }
+            } }
+          ]
+        },
         { type: 'separator' },
+        {
+          label: 'Reveal in Finder',
+          click: async () => {
+            if (!(await revealActiveFile()).revealed) dialog.showErrorBox('No file to reveal', 'Open or save a document first.');
+          }
+        },
         {
           label: 'Save',
           accelerator: 'CommandOrControl+S',
@@ -256,6 +349,11 @@ function buildMenu() {
           label: 'Print Document…',
           accelerator: 'CommandOrControl+P',
           click: () => sendMenuAction('print-document')
+        },
+        {
+          label: 'Export PDF…',
+          accelerator: 'CommandOrControl+Shift+P',
+          click: () => sendMenuAction('export-pdf')
         }
       ]
     },
@@ -389,6 +487,7 @@ function buildMenu() {
 function registerIpcHandlers() {
   ipcMain.on('desktop:set-unsaved-state', (event, needsPrompt) => {
     needsUnsavedPrompt = needsPrompt === true;
+    if (isMac) getPrimaryWindow()?.setDocumentEdited(needsUnsavedPrompt);
     event.returnValue = true;
   });
 
@@ -408,17 +507,7 @@ function registerIpcHandlers() {
       return { canceled: true };
     }
 
-    const filePath = result.filePaths[0];
-    const content = await fs.readFile(filePath, 'utf8');
-    authorizeDocumentPath(filePath);
-
-    return {
-      canceled: false,
-      filePath,
-      name: path.basename(filePath),
-      kind: inferDocumentKind(filePath, content),
-      content
-    };
+    return readDocument(result.filePaths[0]);
   });
 
   ipcMain.handle('desktop:save-file', async (_event, options = {}) => {
@@ -433,8 +522,8 @@ function registerIpcHandlers() {
     }
 
     await fs.writeFile(result.filePath, options.content || '', 'utf8');
-    authorizeDocumentPath(result.filePath);
-    return { canceled: false, filePath: result.filePath };
+    const recentId = recordDocument(result.filePath);
+    return { canceled: false, filePath: result.filePath, recentId };
   });
 
   ipcMain.handle('desktop:write-file', async (_event, options = {}) => {
@@ -455,7 +544,8 @@ function registerIpcHandlers() {
       if (diskContent !== expectedContent) return { conflict: true };
     }
     await fs.writeFile(filePath, content, 'utf8');
-    return { canceled: false, filePath };
+    const recentId = recordDocument(filePath);
+    return { canceled: false, filePath, recentId };
   });
 
   ipcMain.handle('desktop:open-relative-file', async (_event, { baseFilePath, href } = {}) => {
@@ -463,9 +553,29 @@ function registerIpcHandlers() {
     if (!SUPPORTED_DOCUMENT_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
       throw new Error('Only Markdown, text, and HTML documents can be opened');
     }
-    const content = await fs.readFile(filePath, 'utf8');
-    authorizeDocumentPath(filePath);
-    return { canceled: false, filePath, name: path.basename(filePath), kind: inferDocumentKind(filePath, content), content };
+    return readDocument(filePath);
+  });
+
+  ipcMain.handle('desktop:list-recent-files', () => recentFiles.list());
+  ipcMain.handle('desktop:open-recent-file', async (_event, id) => {
+    const filePath = recentFiles.resolve(id);
+    if (!filePath) throw new Error('This recent document is no longer available');
+    return readDocument(filePath);
+  });
+  ipcMain.handle('desktop:clear-recent-files', () => clearRecentFiles());
+  ipcMain.handle('desktop:set-active-file', (_event, id) => setActiveFile(id));
+  ipcMain.handle('desktop:reveal-file', () => revealActiveFile());
+  ipcMain.handle('desktop:export-pdf', async (event, options = {}) => {
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!targetWindow || !isAppUrl(event.sender.getURL())) throw new Error('No document window');
+    const result = await dialog.showSaveDialog(targetWindow, {
+      defaultPath: pdfFilename(options.name),
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    const data = await event.sender.printToPDF(pdfOptions(options));
+    await fs.writeFile(result.filePath, data);
+    return { canceled: false };
   });
 
   ipcMain.handle('desktop:read-relative-image', async (_event, { baseFilePath, src } = {}) => {
@@ -495,20 +605,10 @@ function registerIpcHandlers() {
   });
 }
 
-app.on('open-file', async (event, filePath) => {
+app.on('open-file', (event, filePath) => {
   event.preventDefault();
-  const win = getPrimaryWindow();
-  if (win && !win.isDestroyed()) {
-    try {
-      const content = await fs.readFile(filePath, 'utf8');
-      authorizeDocumentPath(filePath);
-      win.webContents.send('open-file', { filePath, name: path.basename(filePath), content });
-    } catch (err) {
-      console.error('Failed to read file:', err);
-    }
-  } else {
-    deferredFilePath = filePath;
-  }
+  if (!app.isReady() || !recentFiles) deferredFilePath = filePath;
+  else openFromSystem(filePath);
 });
 
 app.on('before-quit', event => {
@@ -518,11 +618,13 @@ app.on('before-quit', event => {
 app.whenReady().then(() => {
   app.setAboutPanelOptions({
     applicationName: pkg.productName,
-    applicationVersion: '1.1',
+    applicationVersion: pkg.version,
     version: '',
     copyright: '© 2026 Aditya Pandya • https://aditya.pandya.co/'
   });
 
+  recentFiles = new RecentFiles(path.join(app.getPath('userData'), 'recent-documents.json'));
+  updates = configureUpdates({ app, dialog, confirmDiscardChanges, refreshMenu: buildMenu });
   registerIpcHandlers();
   buildMenu();
 
@@ -530,7 +632,7 @@ app.whenReady().then(() => {
   const fileArg = process.argv.find(arg =>
     !arg.startsWith('-') && /\.(md|markdown|txt|html|htm)$/i.test(arg)
   );
-  if (fileArg) {
+  if (fileArg && !deferredFilePath) {
     deferredFilePath = path.resolve(fileArg);
   }
 

@@ -18,6 +18,10 @@ const DEFAULT_PREFERENCES = Object.freeze({
     readerWidth: '72',
     smartQuotes: true,
     textSize: '16',
+    typeface: 'serif',
+    lineSpacing: '1.62',
+    margins: 'standard',
+    printHeaderFooter: false,
     autoSave: true,
     outlineHidden: false,
     editorFormat: 'rich'
@@ -31,6 +35,12 @@ const SETTING_DEFINITIONS = [
     { key: 'readerWidth', name: 'Reader width', values: ['60', '72', 'Full'] },
     { key: 'smartQuotes', name: 'Smart quotes', values: [true, false], labels: ['On', 'Off'] },
     { key: 'textSize', name: 'Text size', values: ['14', '16', '18'] },
+    { key: 'typeface', name: 'Typeface', values: ['serif', 'sans', 'mono'], labels: ['Serif', 'Sans', 'Mono'] },
+    { key: 'lineSpacing', name: 'Line spacing', values: ['1.45', '1.62', '1.8'], labels: ['Tight', 'Normal', 'Relaxed'] },
+    { key: 'margins', name: 'Margins', values: ['narrow', 'standard', 'wide'], labels: ['Narrow', 'Standard', 'Wide'] },
+    { key: 'printHeaderFooter', name: 'Print header and page numbers', values: [true, false], labels: ['On', 'Off'] },
+    { key: 'focusMode', name: 'Focus mode', action: 'toggleFocus', values: ['focus'], labels: ['Start'] },
+    { key: 'exportPdf', name: 'PDF', action: 'exportPDF', values: ['pdf'], labels: ['Export'] },
     { key: 'autoSave', name: 'Auto-save', values: [true, false], labels: ['On', 'Off'] }
 ];
 
@@ -446,9 +456,14 @@ function markdownToHtml(markdown) {
     }
 }
 
-function richHtmlToMarkdown() {
-    if (!turndownService) return elements.richEditor.innerText || '';
-    const source = elements.richEditor.cloneNode(true);
+function richHtmlToMarkdown(root = elements.richEditor) {
+    if (!turndownService) return root.innerText || root.textContent || '';
+    const source = root.cloneNode(true);
+    // Highlight.js may auto-detect and add a language class to unlabelled
+    // code. Serialization must read the language declared by the source.
+    source.querySelectorAll('pre code[data-asterism-code-language]').forEach((code) => {
+        code.setAttribute('class', code.getAttribute('data-asterism-code-language'));
+    });
     source.querySelectorAll('img[data-asterism-relative-src]').forEach((image) => {
         image.setAttribute('src', image.getAttribute('data-asterism-relative-src'));
         image.removeAttribute('data-asterism-relative-src');
@@ -458,7 +473,7 @@ function richHtmlToMarkdown() {
         return turndownService.turndown(normalized).trim();
     } catch (error) {
         console.error('Rich text conversion failed:', error);
-        return elements.richEditor.innerText || '';
+        return root.innerText || root.textContent || '';
     }
 }
 
@@ -604,10 +619,32 @@ function toggleRichTask(box) {
     }
 }
 
-function renderRichFromMarkdown() {
+let sourcePreservationCheckpoint = null;
+let sourcePreservationBlockedSource = null;
+
+function canonicalMarkdown(markdown) {
+    const root = document.createElement('div');
+    root.innerHTML = markdownToHtml(markdown);
+    return richHtmlToMarkdown(root);
+}
+
+function captureSourcePreservation({ reuse = false } = {}) {
+    sourcePreservationCheckpoint = SourcePreservation.capture(
+        state.markdown, elements.richEditor, richHtmlToMarkdown, canonicalMarkdown,
+        reuse ? sourcePreservationCheckpoint : null);
+    if (!sourcePreservationCheckpoint) sourcePreservationBlockedSource = state.markdown;
+    else if (sourcePreservationBlockedSource !== state.markdown) sourcePreservationBlockedSource = null;
+    sourceOnlyCacheText = null;
+}
+
+function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
+    captureSourcePreservation({ reuse });
     enableRichTasks();
     hydrateLocalImages(elements.richEditor);
+    elements.richEditor.querySelectorAll('pre code').forEach((code) => {
+        code.setAttribute('data-asterism-code-language', safeCodeLanguage(code));
+    });
     highlightCode(elements.richEditor);
 }
 
@@ -618,7 +655,7 @@ function findSourceOnlyMarkdown(markdown) {
     const source = String(markdown || '');
     if (source === sourceOnlyCacheText && sourceOnlyCacheResult) return sourceOnlyCacheResult;
     const lines = source.split('\n');
-    const found = { comments: 0, references: 0, footnotes: 0, frontMatter: 0, html: 0, fenceInfo: 0 };
+    const found = { comments: 0, references: 0, footnotes: 0, frontMatter: 0, html: 0, fenceInfo: 0, unmapped: 0 };
     let fence = '';
     let frontMatterEnd = -1;
     if (/^---\s*$/.test(lines[0] || '')) {
@@ -673,13 +710,14 @@ function findSourceOnlyMarkdown(markdown) {
             console.warn('Unable to inspect Markdown HTML tokens:', error);
         }
     }
+    if (!sourceOnlyCount(found) && source === sourcePreservationBlockedSource) found.unmapped = 1;
     sourceOnlyCacheText = source;
     sourceOnlyCacheResult = found;
     return found;
 }
 
 function sourceOnlyCount(found) {
-    return found.comments + found.references + found.footnotes + found.frontMatter + found.html + found.fenceInfo;
+    return found.comments + found.references + found.footnotes + found.frontMatter + found.html + found.fenceInfo + found.unmapped;
 }
 
 function sourceOnlyDescription(found) {
@@ -691,6 +729,7 @@ function sourceOnlyDescription(found) {
     if (found.html) parts.push(`${found.html} HTML fragment${found.html === 1 ? '' : 's'}`);
     if (found.fenceInfo) parts.push(`${found.fenceInfo} code fence option${found.fenceInfo === 1 ? '' : 's'}`);
     if (found.frontMatter) parts.push(`${found.frontMatter} YAML front matter block${found.frontMatter === 1 ? '' : 's'}`);
+    if (found.unmapped) parts.push('source formatting that cannot be matched safely to the formatted view');
     return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
@@ -723,7 +762,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
     }
     if (mode === 'converted') {
         const text = document.createElement('p');
-        text.textContent = 'The formatted view has converted some Markdown syntax. Restore replaces all formatted edits made since conversion.';
+        text.textContent = 'Formatted editing may convert source syntax. Restore replaces all formatted edits made since you allowed conversion.';
         const restore = document.createElement('button');
         restore.type = 'button';
         restore.className = 'button source-guard-primary';
@@ -926,13 +965,13 @@ function cancelUndoOnEdit() {
     renderClearState();
 }
 
-function syncFromRich({ flash = false } = {}) {
-    if (!state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
+function syncFromRich({ flash = false, replacing = false } = {}) {
+    if (!replacing && !state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         renderRichFromMarkdown();
         showSourceGuard('warning', { focus: true });
         return;
     }
-    if (state.richEditAllowed && state.sourceOnlySnapshot === null && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
+    if (!replacing && state.richEditAllowed && state.sourceOnlySnapshot === null && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         state.sourceOnlySnapshot = state.markdown;
     }
     // A guarded edit passed: keep this rich session editable even if it generates source-only syntax.
@@ -940,11 +979,36 @@ function syncFromRich({ flash = false } = {}) {
     cancelUndoOnEdit();
     clearReplacementUndo();
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
-    if (!elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr')) {
+    if (!elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table')) {
         elements.richEditor.innerHTML = '';
     }
     const previousMarkdown = state.markdown;
-    state.markdown = richHtmlToMarkdown();
+    if (!replacing && sourcePreservationCheckpoint?.source === previousMarkdown && sourcePreservationBlockedSource !== previousMarkdown) {
+        const next = SourcePreservation.preserve(sourcePreservationCheckpoint,
+            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown);
+        if (!next && state.sourceOnlySnapshot === null) {
+            // Keep the exact source if the proposed Markdown cannot be matched
+            // to the edited view, and require the same explicit conversion
+            // consent as other source-only features.
+            state.richEditAllowed = false;
+            renderRichFromMarkdown();
+            sourcePreservationBlockedSource = previousMarkdown;
+            sourceOnlyCacheText = null;
+            showSourceGuard('warning', { focus: true });
+            announce('The formatted edit was not applied. Edit in Markdown or allow conversion.');
+            return;
+        }
+        if (next) {
+            sourcePreservationCheckpoint = next;
+            state.markdown = next.source;
+        } else {
+            state.markdown = richHtmlToMarkdown();
+            captureSourcePreservation();
+        }
+    } else {
+        state.markdown = richHtmlToMarkdown();
+        captureSourcePreservation();
+    }
     if (state.markdown !== previousMarkdown) rotatePositionId();
     setMarkdownEditorText(state.markdown);
     renderMarkdownHighlight();
@@ -961,6 +1025,7 @@ function syncFromRich({ flash = false } = {}) {
 
 function syncFromMarkdown() {
     state.richEditAllowed = false;
+    sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     cancelUndoOnEdit();
@@ -971,7 +1036,7 @@ function syncFromMarkdown() {
     if (state.markdown !== previousMarkdown) rotatePositionId();
     if (!state.markdown) elements.markdownEditor.textContent = '';
     renderMarkdownHighlight();
-    renderRichFromMarkdown();
+    renderRichFromMarkdown({ reuse: true });
     updateStats();
     persistDocument();
     renderDocName();
@@ -981,6 +1046,7 @@ function syncFromMarkdown() {
 
 function setDocumentFromMarkdown(markdown, { persist = true } = {}) {
     state.richEditAllowed = false;
+    sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     state.markdown = String(markdown || '').replace(/\r\n?/g, '\n');
@@ -1004,20 +1070,22 @@ function bodyHtmlFromDocument(html) {
 
 function setDocumentFromHtml(html) {
     state.richEditAllowed = false;
+    sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     elements.richEditor.innerHTML = sanitizeHtml(bodyHtmlFromDocument(html), { preserveStyles: true });
-    syncFromRich({ flash: true });
+    syncFromRich({ flash: true, replacing: true });
     closeReader();
     refreshOutline();
 }
 
 function setDocumentFromText(text) {
     state.richEditAllowed = false;
+    sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     elements.richEditor.textContent = String(text || '');
-    syncFromRich({ flash: true });
+    syncFromRich({ flash: true, replacing: true });
     closeReader();
     refreshOutline();
 }
@@ -1043,6 +1111,10 @@ function normalizePreferences(candidate = {}) {
         readerWidth,
         smartQuotes: typeof candidate.smartQuotes === 'boolean' ? candidate.smartQuotes : DEFAULT_PREFERENCES.smartQuotes,
         textSize,
+        typeface: settingValues('typeface').includes(candidate.typeface) ? candidate.typeface : DEFAULT_PREFERENCES.typeface,
+        lineSpacing: settingValues('lineSpacing').includes(String(candidate.lineSpacing)) ? String(candidate.lineSpacing) : DEFAULT_PREFERENCES.lineSpacing,
+        margins: settingValues('margins').includes(candidate.margins) ? candidate.margins : DEFAULT_PREFERENCES.margins,
+        printHeaderFooter: typeof candidate.printHeaderFooter === 'boolean' ? candidate.printHeaderFooter : DEFAULT_PREFERENCES.printHeaderFooter,
         autoSave: typeof candidate.autoSave === 'boolean' ? candidate.autoSave : DEFAULT_PREFERENCES.autoSave,
         outlineHidden: typeof candidate.outlineHidden === 'boolean' ? candidate.outlineHidden : DEFAULT_PREFERENCES.outlineHidden,
         editorFormat: candidate.editorFormat === 'markdown' ? 'markdown' : 'rich'
@@ -1216,6 +1288,7 @@ function setPreference(key, value) {
     savePreferences();
     if (['appearance', 'lightTheme', 'darkTheme'].includes(key)) applyTheme({ animate: true });
     if (key === 'textSize') applyTextSize();
+    if (['typeface', 'lineSpacing', 'margins'].includes(key)) window.PlainAppearance?.applyTypography?.();
     if (key === 'flavor') {
         configureConverters();
         renderRichFromMarkdown();
@@ -1254,6 +1327,16 @@ function renderSettingsRows() {
             option.textContent = definition.labels ? definition.labels[index] : String(value);
             option.dataset.settingKey = definition.key;
             option.dataset.settingValue = String(value);
+            if (definition.action) {
+                // One-shot commands (Focus mode, PDF): close Settings first, then run the module action.
+                option.type = 'button';
+                option.addEventListener('click', () => {
+                    closeSettings();
+                    window.PlainAppearance?.[definition.action]?.();
+                });
+                options.appendChild(option);
+                return;
+            }
             option.classList.toggle('is-active', state.preferences[definition.key] === value);
             option.setAttribute('aria-pressed', String(state.preferences[definition.key] === value));
             option.addEventListener('click', () => {
@@ -1371,9 +1454,11 @@ function addReaderHeadingAnchors() {
 function renderReader() {
     if (!state.markdown) {
         elements.readerContent.innerHTML = '<p class="empty-reader">Nothing to read yet.</p>';
+        window.PlainNavigation?.decorate?.(elements.readerContent); // drops Back history and hides Back
     } else {
-        elements.readerContent.innerHTML = markdownToHtml(state.markdown);
+        elements.readerContent.innerHTML = markdownToHtml(window.PlainNavigation?.prepare?.(state.markdown) ?? state.markdown);
         addReaderHeadingAnchors();
+        window.PlainNavigation?.decorate?.(elements.readerContent);
         hydrateLocalImages(elements.readerContent);
         if (state.preferences.smartQuotes) applySmartQuotes(elements.readerContent);
         highlightCode(elements.readerContent);
@@ -1425,6 +1510,11 @@ function readerPositionSnapshot() {
     const top = view.getBoundingClientRect().top;
     let low = 0;
     let high = blocks.length - 1;
+    if (elements.readerContent.querySelector('.section-collapsed')) { // hidden blocks break the bisection
+        const shown = Array.from(blocks).findIndex((block) => !block.classList.contains('section-collapsed') && block.getBoundingClientRect().bottom > top + 1);
+        low = Math.max(0, shown);
+        high = low;
+    }
     while (low < high) { // first block that still reaches into the viewport
         const mid = (low + high) >> 1;
         if (blocks[mid].getBoundingClientRect().bottom > top + 1) high = mid;
@@ -1728,6 +1818,7 @@ function scrollToFindMatch() {
     const range = match && state.findRangeAt?.(match.start, match.end);
     if (!range) return;
     const target = findTarget();
+    if (target === 'reader') window.PlainNavigation?.reveal?.(range.startContainer);
     const scroller = target === 'reader' ? elements.readerView
         : target === 'markdown' ? elements.markdownEditor : elements.richEditor;
     const rect = range.getBoundingClientRect();
@@ -1945,6 +2036,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
         !window.confirm(dirtyFile
             ? `Discard unsaved changes to ${state.currentFileName}?`
             : 'Start a new document and replace the current one?')) return;
+    window.PlainRecent?.beforeClear?.({ withUndo });
     const ghosts = snapshotPaneGhosts();
     clearTimeout(clearArmTimer);
     clearTimeout(undoTimer);
@@ -1968,6 +2060,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     browserDocument = null;
     state.justCleared = withUndo && Boolean(state.markdown);
     state.markdown = '';
+    sourcePreservationBlockedSource = null;
     rotatePositionId();
     state.documentRevision += 1;
     state.currentFileName = '';
@@ -1986,6 +2079,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     resetEditorViewState();
     renderDocName();
     elements.richEditor.innerHTML = '';
+    captureSourcePreservation();
     elements.markdownEditor.textContent = '';
     renderMarkdownHighlight();
     updateStats();
@@ -2031,6 +2125,7 @@ function undoClear() {
     state.recoveryKind = state.undoRecoveryKind;
     browserDocument = undoBrowserDocument;
     undoBrowserDocument = null;
+    window.PlainRecent?.reactivate?.();
     renderDocName();
     renderClearState();
     setDocumentFromMarkdown(markdown);
@@ -2056,7 +2151,7 @@ function handleClear() {
     clearNow();
 }
 
-function clearSavedData() {
+async function clearSavedData() {
     try {
         Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
     } catch (error) {
@@ -2066,8 +2161,19 @@ function clearSavedData() {
         announce('Unable to clear saved data');
         return;
     }
+    let recentCleared = true;
+    try {
+        recentCleared = (await window.PlainRecent?.clearAll?.()) !== false;
+    } catch (error) {
+        recentCleared = false;
+    }
     state.recoveryWriteFailed = true;
     renderStatusHint();
+    window.PlainRecent?.refresh?.();
+    if (!recentCleared) {
+        announce('Unable to clear recent documents');
+        return;
+    }
     elements.clearSavedButton.textContent = 'Cleared ✓';
     clearTimeout(savedDataTimer);
     savedDataTimer = setTimeout(() => { elements.clearSavedButton.textContent = 'Clear all'; }, 1600);
@@ -2139,7 +2245,7 @@ function deriveFileName() {
     return `${slug || 'untitled'}.md`;
 }
 
-function markFileSaved(filePath, savedMarkdown, documentRevision) {
+function markFileSaved(filePath, savedMarkdown, documentRevision, recentId) {
     if (state.documentRevision !== documentRevision) return;
     state.currentFilePath = filePath;
     state.currentFileName = filePath.split(/[\\/]/).pop();
@@ -2155,6 +2261,7 @@ function markFileSaved(filePath, savedMarkdown, documentRevision) {
     renderDocName();
     renderStatusHint();
     persistDocument();
+    window.PlainRecent?.saved?.({ recentId, handle: browserDocument?.handle });
 }
 
 function fileErrorMessage(error, action) {
@@ -2262,7 +2369,7 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
                 result = await window.desktopBridge.writeFile({ ...options, content: savedContent, force: true });
             }
             if (!result?.canceled && state.documentRevision === documentRevision) {
-                markFileSaved(result.filePath || filePath, savedContent, documentRevision);
+                markFileSaved(result.filePath || filePath, savedContent, documentRevision, result.recentId);
                 announce(state.markdown !== savedContent ? 'Saved previous edits · newer changes remain' : 'File saved');
             }
         } catch (error) {
@@ -2280,7 +2387,7 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             });
             if (result?.canceled) queuedSave = null;
             else if (state.documentRevision === documentRevision) {
-                markFileSaved(result.filePath, content, documentRevision);
+                markFileSaved(result.filePath, content, documentRevision, result.recentId);
                 announce(state.markdown !== content ? 'Saved previous edits · newer changes remain' : 'File saved');
             }
         } catch (error) {
@@ -2377,8 +2484,12 @@ async function handleDocumentLinkClick(event) {
         let fragment;
         try { fragment = decodeURIComponent(href.slice(1)); } catch { fragment = href.slice(1); }
         const target = Array.from(elements.readerContent.querySelectorAll('[id]')).find((node) => node.id === fragment);
-        if (target) target.scrollIntoView({ block: 'start' });
-        else if (!fragment) elements.readerView.scrollTop = 0;
+        if (target) {
+            window.PlainNavigation?.mark?.(anchor);
+            window.PlainNavigation?.reveal?.(target);
+            target.scrollIntoView({ block: 'start' });
+            window.PlainNavigation?.landed?.(target);
+        } else if (!fragment) elements.readerView.scrollTop = 0;
         else announce('Heading not found');
         return;
     }
@@ -2429,6 +2540,7 @@ function confirmReplaceDocument() {
 function loadDocumentData(data = {}) {
     const { name = '', filePath = '', content = '', kind = '' } = data;
     if (!confirmReplaceDocument()) return;
+    window.PlainRecent?.beforeSwitch?.();
     browserDocument = browserFiles && data.browserFile && data.handle ? data : null;
     if (!browserDocument && browserFolderLinked) {
         browserFolderLinked = false;
@@ -2460,6 +2572,7 @@ function loadDocumentData(data = {}) {
     openReader();
     resetEditorViewState();
     announce(name ? `Opened ${name}` : 'Document opened');
+    window.PlainRecent?.loaded?.(data);
 }
 
 async function openDocument() {
@@ -2527,6 +2640,7 @@ async function reconnectRecoveredFile() {
         renderDocName();
         renderStatusHint();
         persistDocument();
+        window.PlainRecent?.saved?.({ recentId: result.recentId });
         announce('File reconnected');
     } catch (error) {
         console.error('Reconnect failed:', error);
@@ -2541,7 +2655,7 @@ function loadBrowserFile(file) {
         return;
     }
     const reader = new FileReader();
-    reader.addEventListener('load', () => loadDocumentData({ name: file.name, content: String(reader.result || '') }));
+    reader.addEventListener('load', () => loadDocumentData({ name: file.name, content: String(reader.result || ''), recentId: file.recentId }));
     reader.readAsText(file);
 }
 
@@ -2563,6 +2677,7 @@ async function pasteFromClipboard() {
             return;
         }
         if (!confirmReplaceDocument()) return;
+        window.PlainRecent?.beforeClear?.({ withUndo: false });
         state.documentRevision += 1;
         browserDocument = null;
         state.currentFileName = '';
@@ -3094,6 +3209,8 @@ function jumpToHeading(item, returnFocus, list = jumpItems) {
             returnFocus?.focus?.();
             return;
         }
+        window.PlainNavigation?.mark?.();
+        window.PlainNavigation?.reveal?.(target);
         target.scrollIntoView({ block: 'start' });
         target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
@@ -3288,7 +3405,7 @@ function computeOutlineActive() {
         const root = source === 'reader' ? elements.readerContent : elements.richEditor;
         const headings = root.querySelectorAll('h1, h2, h3, h4, h5, h6');
         if (headings.length !== outlineItems.length) return -1;
-        tops = Array.from(headings, (heading) => heading.getBoundingClientRect().top);
+        tops = Array.from(headings, (heading) => (heading.classList.contains('section-collapsed') ? Infinity : heading.getBoundingClientRect().top));
     }
     let active = -1;
     for (let i = 0; i < tops.length; i += 1) if (tops[i] <= line) active = i;
@@ -3421,12 +3538,13 @@ async function copyFormatted() {
     }
     if (state.view !== 'reader') renderReader();
     const clone = elements.readerContent.cloneNode(true);
+    window.PlainNavigation?.cleanCopy?.(clone);
     clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
     clone.querySelectorAll('img[data-asterism-relative-src]').forEach((image) => {
         if (!image.getAttribute('src')) image.setAttribute('src', image.getAttribute('data-asterism-relative-src'));
     });
     const html = sanitizeHtml(clone.innerHTML);
-    const text = elements.readerContent.innerText || elements.readerContent.textContent || '';
+    const text = window.PlainNavigation?.copyText?.() ?? (elements.readerContent.innerText || elements.readerContent.textContent || '');
     try {
         if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
             await navigator.clipboard.write([new ClipboardItem({
@@ -3469,6 +3587,10 @@ function printDocument() {
         announce('Nothing to print yet');
         return;
     }
+    // PlainAppearance renders the Reader, waits for images, adds the optional running header and restores the view.
+    if (window.PlainAppearance?.print) {
+        return window.PlainAppearance.print();
+    }
     const previousView = state.view;
     if (previousView !== 'reader') renderReader();
     const restore = () => {
@@ -3488,7 +3610,8 @@ const SHORTCUTS = [
     ['Find', ['Mod', 'F']], ['Next / previous', ['Mod', 'G']], ['Replace', ['Alt', 'Mod', 'F']],
     ['Jump to heading', ['Mod', 'Shift', 'O']], ['Toggle outline', ['Mod', 'Alt', 'O']], ['Read / Edit', ['Mod', 'E']], ['Switch Rich text / Markdown', ['Mod', 'Shift', 'E']],
     ['Open file', ['Mod', 'O']], ['Save', ['Mod', 'S']], ['Save As', ['Mod', 'Shift', 'S']],
-    ['Copy Markdown', ['Mod', 'Shift', 'C']], ['Print', ['Mod', 'P']], ['New document', ['Mod', 'N']],
+    ['Copy Markdown', ['Mod', 'Shift', 'C']], ['Print', ['Mod', 'P']], ['Export PDF', ['Mod', 'Shift', 'P']], ['New document', ['Mod', 'N']],
+    ['Focus mode', ['Mod', 'Shift', 'D']], ['Recent files', ['Mod', 'Shift', 'R']], ['History back', ['Mod', '[']],
     ['Settings', ['Mod', ',']], ['Shortcut help', ['Mod', '/']]
 ];
 
@@ -3503,7 +3626,7 @@ function platformLabel(text) {
 
 function renderShortcutList() {
     elements.shortcutList.replaceChildren();
-    SHORTCUTS.forEach(([name, keys]) => {
+    SHORTCUTS.filter(([name]) => name !== 'Recent files' || window.desktopBridge?.listRecentFiles).forEach(([name, keys]) => {
         const row = document.createElement('div');
         const term = document.createElement('dt');
         term.textContent = name;
@@ -4000,3 +4123,7 @@ function initialize() {
 }
 
 initialize();
+window.PlainAppearance?.init?.();
+window.PlainNavigation?.init?.();
+window.PlainReadingEdit?.init?.();
+window.PlainRecent?.init?.();

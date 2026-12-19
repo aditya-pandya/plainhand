@@ -1,7 +1,7 @@
 {
   "name": "plainhand",
   "productName": "Plainhand",
-  "version": "1.5.0-preview.2",
+  "version": "1.6.0-preview.1",
   "description": "A minimal, local Markdown reader and editor with rich text conversion for browser and macOS.",
   "author": "Aditya Pandya",
   "license": "MIT",
@@ -16,8 +16,9 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
-    "pack:mac": "electron-builder --mac dir --arm64",
-    "dist:mac": "electron-builder --mac dmg zip --arm64",
+    "pack:mac": "electron-builder --mac dir --arm64 --publish never --config.mac.notarize=false",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never --config.mac.notarize=false",
+    "release:mac": "node scripts/release-mac.js",
     "build:site": "node scripts/build-site.js",
     "check:site": "node scripts/check-site.js",
     "deploy:site": "npm run build:site && npm run check:site && wrangler deploy",
@@ -30,6 +31,7 @@
     "productName": "Plainhand",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "afterPack": "scripts/after-pack.js",
+    "afterSign": "scripts/after-sign.js",
     "files": [
       "electron/**/*",
       "assets/**/*",
@@ -38,6 +40,14 @@
       "app.js",
       "editor-commands.js",
       "browser-files.js",
+      "source-preservation.js",
+      "reading-edit.js",
+      "navigation.js",
+      "appearance.js",
+      "recent-ui.js",
+      "appearance.css",
+      "navigation.css",
+      "recent-ui.css",
       "clear-storage.html",
       "favicon.svg",
       "vendor/**/*",
@@ -55,7 +65,7 @@
         {
           "ext": ["md", "markdown"],
           "name": "Markdown Document",
-          "role": "Viewer",
+          "role": "Editor",
           "mimeType": "text/markdown"
         },
         {
@@ -63,6 +73,12 @@
           "name": "Text Document",
           "role": "Viewer",
           "mimeType": "text/plain"
+        },
+        {
+          "ext": ["html", "htm"],
+          "name": "HTML Document",
+          "role": "Viewer",
+          "mimeType": "text/html"
         }
       ]
     }
