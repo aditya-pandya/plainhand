@@ -9,11 +9,13 @@ const { app, BrowserWindow } = require('electron');
 const repoRoot = path.resolve(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-dark-themes-'));
 const screenshots = '/private/tmp';
+const themes = ['midnight', 'onyx', 'ember', 'evergreen', 'amethyst', 'graphite'];
+const labels = ['Midnight', 'Onyx', 'Ember', 'Evergreen', 'Amethyst', 'Graphite'];
 const fixture = [
   '# Plainhand dark palette review', '', '## Contrast check', '',
   'A [contrast link](https://example.test) beside normal contrast text.', '',
   'A second contrast sentence tests normal and active Find highlights.', '',
-  '```js', 'const marker = "contrast";', '```', ''
+  '```js', 'const marker = "contrast";', '// Sample comment', '```', ''
 ].join('\n');
 
 app.setPath('userData', profile);
@@ -61,8 +63,21 @@ async function main() {
       .find(row => row.key === 'darkTheme').labels, palette: document.documentElement.dataset.palette })`);
     assert.equal(initial.darkTheme, 'midnight', 'fresh profile should choose Midnight by default');
     assert.equal(initial.palette, 'light-default', 'Light appearance should keep its default light palette');
-    assert.deepEqual(initial.values, ['midnight', 'onyx', 'ember'], 'dark palette setting should contain exactly the three supported choices');
-    assert.deepEqual(initial.labels, ['Midnight', 'Onyx', 'Ember'], 'dark palette names should be shown in Settings');
+    assert.deepEqual(initial.values, themes, 'dark palette setting should contain exactly the six supported choices');
+    assert.deepEqual(initial.labels, labels, 'dark palette names should be shown in Settings');
+
+    async function waitForPalette(expectedPalette) {
+      return evaluate(win, `new Promise((resolve, reject) => {
+        const deadline = performance.now() + 3000;
+        function check() {
+          const { mode, palette } = document.documentElement.dataset;
+          if (palette === ${JSON.stringify(expectedPalette)}) resolve({ mode, palette });
+          else if (performance.now() >= deadline) reject(new Error('Expected palette ' + ${JSON.stringify(expectedPalette)} + ', found ' + palette));
+          else setTimeout(check, 25);
+        }
+        check();
+      })`);
+    }
 
     async function setSetting(key, value) {
       await evaluate(win, `document.getElementById('settingsButton').click()`);
@@ -74,12 +89,16 @@ async function main() {
         const selected = [...document.querySelectorAll('.setting-option')].find(button =>
           button.dataset.settingKey === ${JSON.stringify(key)} && button.dataset.settingValue === ${JSON.stringify(value)});
         return { count: options.length, label: option.textContent, active: selected?.getAttribute('aria-pressed'),
-          preference: state.preferences[${JSON.stringify(key)}], mode: document.documentElement.dataset.mode,
-          palette: document.documentElement.dataset.palette,
+          preference: state.preferences[${JSON.stringify(key)}], darkTheme: state.preferences.darkTheme,
+          lightTheme: state.preferences.lightTheme, systemMode: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
           stored: JSON.parse(localStorage.getItem('inkdown.prefs'))[${JSON.stringify(key)}] };
       })()`);
+      // A focused, visible window commits the palette asynchronously during its view transition.
+      const mode = key === 'darkTheme' ? 'dark' : key === 'lightTheme' ? 'light' : value === 'auto' ? result.systemMode : value;
+      const palette = key === 'darkTheme' || key === 'lightTheme' ? value : result[`${mode}Theme`];
+      const committed = await waitForPalette(`${mode}-${palette}`);
       await evaluate(win, `closeSettings(); new Promise(resolve => setTimeout(resolve, 180))`);
-      return result;
+      return { ...result, ...committed };
     }
 
     const appearance = await setSetting('appearance', 'dark');
@@ -135,6 +154,9 @@ async function main() {
         const marker = document.querySelector('.syntax-marker');
         const keyword = reader.querySelector('pre code .hljs-keyword');
         const get = (element, property) => element ? getComputedStyle(element)[property] : '';
+        const codeTokens = [...reader.querySelectorAll('pre code [class^="hljs-"]')].map(node => ({
+          label: node.className, color: get(node, 'color')
+        }));
         return {
           mode: document.documentElement.dataset.mode, palette: document.documentElement.dataset.palette,
           bg: appStyle.getPropertyValue('--bg-app').trim(), bgAlt: appStyle.getPropertyValue('--bg-alt').trim(),
@@ -149,7 +171,7 @@ async function main() {
           tertiaryText: get(document.querySelector('.edit-header'), 'color'),
           link: get(anchor, 'color'), primaryButtonText: get(button, 'color'), primaryButtonBg: get(button, 'backgroundColor'),
           syntaxMarker: get(marker, 'color'), syntaxMarkerOpacity: get(marker, 'opacity'), markdownBg: get(document.getElementById('markdownPane'), 'backgroundColor'),
-          codeKeyword: get(keyword, 'color'), codeBg: get(reader.querySelector('pre'), 'backgroundColor'),
+          codeKeyword: get(keyword, 'color'), codeTokens, codeBg: get(reader.querySelector('pre'), 'backgroundColor'),
           findScope: get(document.getElementById('findScope'), 'color'), findScopeBg: get(document.getElementById('findBar'), 'backgroundColor'),
           vars: { normal: appStyle.getPropertyValue('--find-ink').trim(), normalBg: appStyle.getPropertyValue('--find-bg').trim(),
             active: appStyle.getPropertyValue('--find-active-ink').trim(), activeBg: appStyle.getPropertyValue('--find-active-bg').trim() }
@@ -169,6 +191,11 @@ async function main() {
       assertAA(`${theme} Markdown syntax markers`, colors.syntaxMarker, colors.bgAlt);
       assert.equal(colors.syntaxMarkerOpacity, '1', `${theme} syntax markers should not be dimmed by element opacity`);
       assertAA(`${theme} code syntax token`, colors.codeKeyword, colors.codeBg);
+      for (const label of ['hljs-keyword', 'hljs-string', 'hljs-comment']) {
+        const token = colors.codeTokens.find(token => token.label === label);
+        assert.ok(token, `${theme} should render the ${label} syntax token`);
+        assertAA(`${theme} ${label}`, token.color, colors.codeBg);
+      }
       assertAA(`${theme} Find scope label`, colors.findScope, colors.surface);
       assert.equal(colors.findInk, colors.vars.normal, 'normal Find text should use its configured contrast token');
       assert.equal(colors.findBg, colors.vars.normalBg, 'normal Find background should use its configured palette token');
@@ -183,10 +210,38 @@ async function main() {
       fs.writeFileSync(path.join(screenshots, `plainhand-dark-${theme}-${view}.png`), image.toPNG());
     }
 
-    for (const theme of ['midnight', 'onyx', 'ember']) {
+    async function richContrast(theme) {
+      await evaluate(win, `(() => {
+        if (!document.getElementById('richEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
+      })()`);
+      await waitForPaint();
+      const pairs = await evaluate(win, `(() => {
+        const rich = document.getElementById('richEditor');
+        if (!rich.getClientRects().length) throw new Error('Rich text editor should be visible');
+        return ['h1', 'p', 'a'].map(selector => {
+          const node = rich.querySelector(selector);
+          if (!node) throw new Error('Missing Rich text fixture: ' + selector);
+          let background = '';
+          for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+            const color = getComputedStyle(ancestor).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') {
+              background = color;
+              break;
+            }
+          }
+          return { selector, foreground: getComputedStyle(node).color, background };
+        });
+      })()`);
+      for (const { selector, foreground, background } of pairs) {
+        assertAA(`${theme} Rich text ${selector}`, foreground, background);
+      }
+    }
+
+    const backgrounds = new Set();
+    for (const [index, theme] of themes.entries()) {
       const selected = await setSetting('darkTheme', theme);
-      assert.equal(selected.count, 3, 'Dark theme Settings row should expose three choices');
-      assert.equal(selected.label, theme === 'midnight' ? 'Midnight' : theme[0].toUpperCase() + theme.slice(1));
+      assert.equal(selected.count, themes.length, 'Dark theme Settings row should expose six choices');
+      assert.equal(selected.label, labels[index]);
       assert.equal(selected.active, 'true', `${theme} setting should be visibly selected`);
       assert.equal(selected.preference, theme, `${theme} should be selected by the Settings control`);
       assert.equal(selected.palette, `dark-${theme}`, `${theme} should apply immediately`);
@@ -199,10 +254,14 @@ async function main() {
       assert.ok(find.count.endsWith('of 5'), `${theme} Find should return all five rendered matches; got ${find.count}`);
       assert.equal(find.normal, true, `${theme} should create normal Find highlights`);
       assert.equal(find.active, true, `${theme} should create an active Find highlight`);
-      await paletteContrast(theme);
+      const colors = await paletteContrast(theme);
+      backgrounds.add(colors.bg);
       await capture(theme, 'reader');
 
-      await evaluate(win, `(() => { document.getElementById('findClose').click(); closeReader();
+      await evaluate(win, `document.getElementById('findClose').click(); closeReader();`);
+      await richContrast(theme);
+
+      await evaluate(win, `(() => {
         if (!document.getElementById('markdownEditor').getClientRects().length) document.getElementById('toggleFormatButton').click();
         document.getElementById('markdownEditor').focus(); openFind();
         const input = document.getElementById('findInput'); input.value = 'contrast'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -210,20 +269,46 @@ async function main() {
       await paletteContrast(theme);
       await evaluate(win, `document.getElementById('findClose').click();`);
     }
+    assert.equal(backgrounds.size, themes.length, 'each dark palette should have a distinct app background');
+
+    // Preview by pointer and keyboard before a click, without saving the choice or rewriting the document.
+    const snapshot = () => evaluate(win, `({ markdown: state.markdown, source: getMarkdownEditorText(),
+      saved: localStorage.getItem('inkdown.doc'), status: elements.hintText.dataset.state,
+      prefs: localStorage.getItem('inkdown.prefs') })`);
+    await setSetting('darkTheme', 'midnight');
+    const beforePreview = await snapshot();
+    win.show();
+    win.focus();
+    for (const theme of themes.slice(3)) {
+      const option = `document.querySelector('[data-setting-key="darkTheme"][data-setting-value="${theme}"]')`;
+      for (const event of ['pointerenter', 'focus']) {
+        await evaluate(win, 'openSettings()');
+        await waitForPaint();
+        await evaluate(win, event === 'focus' ? `${option}.focus()` :
+          `${option}.dispatchEvent(new PointerEvent('pointerenter'))`);
+        await waitForPaint();
+        assert.equal(await evaluate(win, 'document.documentElement.dataset.palette'), `dark-${theme}`,
+          `${event} should preview ${theme} over the document`);
+        assert.deepEqual(await snapshot(), beforePreview, `${theme} ${event} preview should preserve the document and preferences`);
+        await evaluate(win, 'closeSettings()');
+        await waitForPaint();
+        assert.equal(await evaluate(win, 'document.documentElement.dataset.palette'), 'dark-midnight', 'closing should restore the saved palette');
+      }
+    }
 
     // Exercise browser Auto mode with explicit system color-scheme emulation.
     win.webContents.debugger.attach('1.3');
-    const onyx = await setSetting('darkTheme', 'onyx');
-    assert.equal(onyx.palette, 'dark-onyx');
+    const graphite = await setSetting('darkTheme', 'graphite');
+    assert.equal(graphite.palette, 'dark-graphite');
     await setSetting('lightTheme', 'paper');
     await setSetting('appearance', 'auto');
     for (const [system, expectedMode, expectedPalette] of [
-      ['light', 'light', 'light-paper'], ['dark', 'dark', 'dark-onyx']
+      ['light', 'light', 'light-paper'], ['dark', 'dark', 'dark-graphite']
     ]) {
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-color-scheme', value: system }]
       });
-      await evaluate(win, `new Promise(resolve => setTimeout(resolve, 180))`);
+      await waitForPalette(expectedPalette);
       const current = await evaluate(win, `({ mode: document.documentElement.dataset.mode,
         palette: document.documentElement.dataset.palette, appearance: state.preferences.appearance })`);
       assert.equal(current.appearance, 'auto', 'Auto appearance should remain selected');

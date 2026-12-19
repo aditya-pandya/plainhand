@@ -12,8 +12,8 @@ Open a document to read it, then switch to Edit when you want to change it. Cmd+
 
 Download the Apple Silicon preview:
 
-- [Plainhand-1.6.0-preview.1-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.1/Plainhand-1.6.0-preview.1-arm64.dmg)
-- [Plainhand-1.6.0-preview.1-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.1/Plainhand-1.6.0-preview.1-arm64.zip)
+- [Plainhand-1.6.0-preview.2-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.2/Plainhand-1.6.0-preview.2-arm64.dmg)
+- [Plainhand-1.6.0-preview.2-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.2/Plainhand-1.6.0-preview.2-arm64.zip)
 - Supported Macs: Apple Silicon only
 - Signature: ad-hoc signed, not signed with a Developer ID certificate, and not notarized
 - Updates: there is no automatic updater in this public preview, so install new versions manually
@@ -39,15 +39,20 @@ You do not have to take my word for it. Here is what you can check yourself:
 
 ### How to open it
 
-1. Download `Plainhand-1.6.0-preview.1-arm64.dmg` using the link above.
+1. Download `Plainhand-1.6.0-preview.2-arm64.dmg` using the link above.
 2. Open the DMG and move Plainhand to Applications.
 3. Control-click or right-click Plainhand, choose Open, then confirm Open.
 
 If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Plainhand.
 
-## 1.6.0-preview.1
+## 1.6.0-preview.2
 
-The downloads above are 1.6.0-preview.1. You can also run it from source (see [Desktop Development](#desktop-development)).
+The downloads above are 1.6.0-preview.2. You can also run it from source (see [Desktop Development](#desktop-development)). SHA-256 digests are listed on the GitHub release page.
+
+- **Three new dark themes.** Evergreen (deep forest green with pale lime), Amethyst (blackened violet with electric lavender) and Graphite (cool charcoal with icy cyan) join Midnight, Onyx and Ember, for six light and six dark themes.
+- **Theme swatch previews.** The app and the website show a swatch preview for each theme.
+
+### 1.6.0-preview.1
 
 - **Edit from Reader.** Double-click a passage in Reader to edit it in place. Press Esc to return to Reader with your edit kept and the passage still in view.
 - **Reader navigation.** Footnotes link to their notes and back. Sections fold and unfold. After following a link or footnote, Back (Cmd+[ or Ctrl+[) returns to your previous place.
@@ -67,7 +72,7 @@ A future signed release with an opt-in updater is described in [docs/native-rele
 - Switch between rich text and Markdown in place while editing, with Cmd+Shift+E (Ctrl+Shift+E)
 - Find in Read and Edit, with next/previous matches and Markdown replace
 - Use one text-size setting across reading and editing
-- Choose from six light themes (Default, Paper, Sage, Blueprint, Saffron, Iris) and three dark schemes (Midnight in navy/mint, Onyx in black/gold, Ember in charcoal/copper). Preview a theme by hovering or keyboard focus. Auto uses your saved light or dark theme
+- Choose from six light themes (Default, Paper, Sage, Blueprint, Saffron, Iris) and six dark schemes (Midnight in navy/mint, Onyx in black/gold, Ember in charcoal/copper, Evergreen in forest green/pale lime, Amethyst in blackened violet/electric lavender, Graphite in cool charcoal/icy cyan). Preview a theme by hovering or keyboard focus. Auto uses your saved light or dark theme
 - Save opened Markdown files back to the same file on macOS, or use Save As
 - In supported browsers, open Markdown with the browser file picker and save in place or with Save As; changed or missing files are protected by a conflict check. Other browsers download a copy instead. Link a folder to load nearby images and Markdown links
 - Follow local Markdown links and view nearby images in the macOS app; jump to headings from in-document links
@@ -133,7 +138,7 @@ The app can open normal external links only when you explicitly click them. It d
 
 ## Release Notes
 
-See [v1.6.0-preview.1](./docs/release-notes/v1.6.0-preview.1.md) for the current preview notes, [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md), [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
+See [v1.6.0-preview.2](./docs/release-notes/v1.6.0-preview.2.md) for the current preview notes, [v1.6.0-preview.1](./docs/release-notes/v1.6.0-preview.1.md), [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md), [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
 
 The [core product audit](./docs/CORE_AUDIT.md) records the current baseline, competitor references, and remaining gaps.
 

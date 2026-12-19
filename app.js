@@ -30,7 +30,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
 const SETTING_DEFINITIONS = [
     { key: 'appearance', name: 'Appearance', values: ['light', 'dark', 'auto'], labels: ['Light', 'Dark', 'Auto'] },
     { key: 'lightTheme', name: 'Light theme', values: ['default', 'paper', 'sage', 'blueprint', 'saffron', 'iris'], labels: ['Default', 'Paper', 'Sage', 'Blueprint', 'Saffron', 'Iris'] },
-    { key: 'darkTheme', name: 'Dark theme', values: ['midnight', 'onyx', 'ember'], labels: ['Midnight', 'Onyx', 'Ember'] },
+    { key: 'darkTheme', name: 'Dark theme', values: ['midnight', 'onyx', 'ember', 'evergreen', 'amethyst', 'graphite'], labels: ['Midnight', 'Onyx', 'Ember', 'Evergreen', 'Amethyst', 'Graphite'] },
     { key: 'flavor', name: 'Markdown', values: ['GFM', 'CommonMark'] },
     { key: 'readerWidth', name: 'Reader width', values: ['60', '72', 'Full'] },
     { key: 'smartQuotes', name: 'Smart quotes', values: [true, false], labels: ['On', 'Off'] },
