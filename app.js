@@ -2,6 +2,7 @@ const STORAGE_KEYS = {
     document: 'inkdown.doc',
     documentMeta: 'inkdown.docMeta',
     draftSnapshot: 'inkdown.draftSnapshot',
+    readingPosition: 'inkdown.readingPosition',
     preferences: 'inkdown.prefs',
     oldSettings: 'inkdown_settings',
     oldContent: 'inkdown_content',
@@ -24,7 +25,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
 
 const SETTING_DEFINITIONS = [
     { key: 'appearance', name: 'Appearance', values: ['light', 'dark', 'auto'], labels: ['Light', 'Dark', 'Auto'] },
-    { key: 'lightTheme', name: 'Light theme', values: ['default', 'paper', 'sage'], labels: ['Default', 'Paper', 'Sage'] },
+    { key: 'lightTheme', name: 'Light theme', values: ['default', 'paper', 'sage', 'blueprint', 'saffron', 'iris'], labels: ['Default', 'Paper', 'Sage', 'Blueprint', 'Saffron', 'Iris'] },
     { key: 'darkTheme', name: 'Dark theme', values: ['midnight', 'onyx', 'ember'], labels: ['Midnight', 'Onyx', 'Ember'] },
     { key: 'flavor', name: 'Markdown', values: ['GFM', 'CommonMark'] },
     { key: 'readerWidth', name: 'Reader width', values: ['60', '72', 'Full'] },
@@ -58,6 +59,8 @@ const state = {
     recoveryBaseline: null,
     recoveryLastSavedMarkdown: '',
     recoveryKind: '',
+    recoveryWriteFailed: false,
+    positionId: '',
     documentRevision: 0,
     undoMarkdown: null,
     undoFileName: '',
@@ -837,7 +840,7 @@ function renderDocName() {
 }
 
 function hasUnpersistedDocument() {
-    if (state.preferences.autoSave) return false;
+    if (state.preferences.autoSave && !state.recoveryWriteFailed) return false;
     if (state.currentFileName) return state.recoveredDocument || state.markdown !== state.lastSavedMarkdown;
     return Boolean(state.markdown);
 }
@@ -848,14 +851,17 @@ function renderStatusHint() {
     elements.reconnectFileButton.hidden = !(state.recoveredDocument && state.recoveredSourcePath &&
         state.recoveryKind === 'markdown' && typeof state.recoveryBaseline === 'string' && window.desktopBridge?.openFile);
     let saveState = 'saved';
-    if (state.recoveredDocument) {
+    if (state.fileConflict) {
+        saveState = 'warning';
+        elements.hintText.textContent = 'File changed outside Plainhand · Save to resolve';
+    } else if (state.preferences.autoSave && state.recoveryWriteFailed && hasUnpersistedDocument()) {
+        saveState = 'warning';
+        elements.hintText.textContent = 'Draft not saved · Save to keep your changes';
+    } else if (state.recoveredDocument) {
         saveState = 'unsaved';
         elements.hintText.textContent = state.recoveredSourcePath && window.desktopBridge
             ? 'Recovered draft · reconnect the original file or Save As'
             : 'Recovered draft · Save As to keep it';
-    } else if (state.fileConflict) {
-        saveState = 'warning';
-        elements.hintText.textContent = 'File changed outside Plainhand · Save to resolve';
     } else if (state.currentFilePath && state.currentFileKind !== 'markdown') {
         saveState = 'unsaved';
         elements.hintText.textContent = 'Imported document · save as Markdown to keep edits';
@@ -874,13 +880,15 @@ function renderStatusHint() {
     elements.hintText.dataset.state = saveState;
 }
 
+let recoveryFailureAnnounced = false;
+
 function persistDocument() {
     if (!state.preferences.autoSave) return;
+    const previouslyFailed = state.recoveryWriteFailed;
     try {
-        localStorage.setItem(STORAGE_KEYS.document, state.markdown);
-        localStorage.setItem(STORAGE_KEYS.documentMeta, JSON.stringify({ name: state.currentFileName }));
         const snapshot = {
             version: 1,
+            positionId: state.positionId,
             markdown: state.markdown,
             name: state.currentFileName,
             filePath: state.currentFilePath || state.recoveredSourcePath,
@@ -889,8 +897,24 @@ function persistDocument() {
             lastDiskContent: state.recoveredDocument ? state.recoveryBaseline : state.lastDiskContent
         };
         localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(snapshot));
+        state.recoveryWriteFailed = false;
+        recoveryFailureAnnounced = false;
     } catch (error) {
+        state.recoveryWriteFailed = true;
         console.warn('Unable to save the document:', error);
+    }
+    if (previouslyFailed !== state.recoveryWriteFailed) renderStatusHint();
+    // Once per failure episode, and only when there are edits the failed write leaves unprotected.
+    if (state.recoveryWriteFailed && !recoveryFailureAnnounced && hasUnpersistedDocument()) {
+        recoveryFailureAnnounced = true;
+        announce('Draft not saved · Save to keep your changes');
+    }
+    if (state.recoveryWriteFailed) return;
+    try {
+        localStorage.setItem(STORAGE_KEYS.document, state.markdown);
+        localStorage.setItem(STORAGE_KEYS.documentMeta, JSON.stringify({ name: state.currentFileName }));
+    } catch (error) {
+        console.warn('Unable to update legacy document storage:', error);
     }
 }
 
@@ -919,7 +943,9 @@ function syncFromRich({ flash = false } = {}) {
     if (!elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr')) {
         elements.richEditor.innerHTML = '';
     }
+    const previousMarkdown = state.markdown;
     state.markdown = richHtmlToMarkdown();
+    if (state.markdown !== previousMarkdown) rotatePositionId();
     setMarkdownEditorText(state.markdown);
     renderMarkdownHighlight();
     updateStats();
@@ -940,7 +966,9 @@ function syncFromMarkdown() {
     cancelUndoOnEdit();
     if (!state.programmaticReplace) clearReplacementUndo();
     editorCarets.rich = null; // the rich pane is rebuilt below; its remembered range is stale
+    const previousMarkdown = state.markdown;
     state.markdown = getMarkdownEditorText();
+    if (state.markdown !== previousMarkdown) rotatePositionId();
     if (!state.markdown) elements.markdownEditor.textContent = '';
     renderMarkdownHighlight();
     renderRichFromMarkdown();
@@ -956,6 +984,7 @@ function setDocumentFromMarkdown(markdown, { persist = true } = {}) {
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
     state.markdown = String(markdown || '').replace(/\r\n?/g, '\n');
+    rotatePositionId();
     setMarkdownEditorText(state.markdown);
     renderMarkdownHighlight();
     renderRichFromMarkdown();
@@ -993,11 +1022,16 @@ function setDocumentFromText(text) {
     refreshOutline();
 }
 
+// The setting definitions are the single source of valid appearance and palette values.
+function settingValues(key) {
+    return SETTING_DEFINITIONS.find((definition) => definition.key === key)?.values || [];
+}
+
 function normalizePreferences(candidate = {}) {
-    const appearance = ['light', 'dark', 'auto'].includes(candidate.appearance) ? candidate.appearance : DEFAULT_PREFERENCES.appearance;
-    const lightTheme = ['default', 'paper', 'sage'].includes(candidate.lightTheme) ? candidate.lightTheme : DEFAULT_PREFERENCES.lightTheme;
+    const appearance = settingValues('appearance').includes(candidate.appearance) ? candidate.appearance : DEFAULT_PREFERENCES.appearance;
+    const lightTheme = settingValues('lightTheme').includes(candidate.lightTheme) ? candidate.lightTheme : DEFAULT_PREFERENCES.lightTheme;
     const legacyDark = candidate.darkTheme === 'default' ? 'onyx' : candidate.darkTheme;
-    const darkTheme = ['midnight', 'onyx', 'ember'].includes(legacyDark) ? legacyDark : DEFAULT_PREFERENCES.darkTheme;
+    const darkTheme = settingValues('darkTheme').includes(legacyDark) ? legacyDark : DEFAULT_PREFERENCES.darkTheme;
     const flavor = String(candidate.flavor || '').toLowerCase() === 'commonmark' ? 'CommonMark' : 'GFM';
     const readerWidth = ['60', '72', 'Full'].includes(String(candidate.readerWidth)) ? String(candidate.readerWidth) : DEFAULT_PREFERENCES.readerWidth;
     const textSize = ['14', '16', '18'].includes(String(candidate.textSize)) ? String(candidate.textSize) : DEFAULT_PREFERENCES.textSize;
@@ -1088,14 +1122,67 @@ function savePreferences() {
     }
 }
 
+// Transient display state, never saved: a hover/focus preview of one palette, and (only under Auto, only while
+// Settings is open) the family the person just picked, so the chosen palette shows even if the system disagrees.
+let themePreview = null;
+let familyOverride = null;
+
+function systemMode() {
+    return systemTheme.matches ? 'dark' : 'light';
+}
+
 function resolvedTheme() {
-    if (state.preferences.appearance === 'auto') return systemTheme.matches ? 'dark' : 'light';
+    if (themePreview) return themePreview.mode;
+    if (state.preferences.appearance === 'auto') return familyOverride || systemMode();
     return state.preferences.appearance;
 }
 
+function paletteFor(mode, value) {
+    return `${mode}-${value}`;
+}
+
+// Show a palette over the document at once: no persistence, no reveal, no re-render of the text.
+function previewTheme(key, value) {
+    const mode = key === 'darkTheme' ? 'dark' : 'light';
+    const palette = paletteFor(mode, value);
+    const hadPreview = themePreview;
+    themePreview = null;
+    const savedMode = resolvedTheme();
+    if (palette === paletteFor(savedMode, state.preferences[savedMode === 'dark' ? 'darkTheme' : 'lightTheme'])) {
+        if (hadPreview) applyTheme(); // pointing back at the saved palette: show it again
+        return;
+    }
+    themePreview = { mode, palette };
+    themeCommitToken += 1; // cancels any reveal commit still queued
+    document.documentElement.dataset.mode = mode;
+    elements.app.dataset.mode = mode;
+    document.documentElement.dataset.palette = palette;
+    elements.app.dataset.palette = palette;
+    applyHighlightTheme();
+}
+
+function clearThemePreview() {
+    if (!themePreview) return;
+    themePreview = null;
+    applyTheme();
+}
+
+// Settings swatch click: switch to that palette's family (manual modes) or keep Auto and show it until close.
+function chooseThemeFromSettings(key, value) {
+    const family = key === 'darkTheme' ? 'dark' : key === 'lightTheme' ? 'light' : null;
+    if (!family) clearThemePreview(); // a non-theme control never commits a lingering swatch preview
+    themePreview = null; // the preview already painted this palette; applyTheme then sees no change to animate
+    if (family) {
+        if (state.preferences.appearance === 'auto') familyOverride = family === systemMode() ? null : family;
+        else state.preferences.appearance = family; // saved by the setPreference below
+    }
+    setPreference(key, value);
+}
+
 function applyTheme({ animate = false } = {}) {
+    themePreview = null;
     const mode = resolvedTheme();
-    const palette = `${mode}-${state.preferences[mode === 'dark' ? 'darkTheme' : 'lightTheme']}`;
+    const palette = paletteFor(mode, state.preferences[mode === 'dark' ? 'darkTheme' : 'lightTheme']);
     const changed = document.documentElement.dataset.mode !== mode || document.documentElement.dataset.palette !== palette;
     const label = { light: 'Light', dark: 'Dark', auto: 'Auto (match system)' }[state.preferences.appearance];
     elements.themeButton.dataset.appearance = state.preferences.appearance;
@@ -1125,6 +1212,7 @@ function applyTextSize() {
 
 function setPreference(key, value) {
     state.preferences[key] = value;
+    if (key === 'appearance') familyOverride = null;
     savePreferences();
     if (['appearance', 'lightTheme', 'darkTheme'].includes(key)) applyTheme({ animate: true });
     if (key === 'textSize') applyTextSize();
@@ -1145,6 +1233,11 @@ function setPreference(key, value) {
 
 function renderSettingsRows() {
     elements.settingsRows.replaceChildren();
+    // Pressing anything other than a swatch (some browsers never blur a clicked button) drops a lingering
+    // preview. Only the preview: an Auto family override is left alone.
+    elements.settingsOverlay.onpointerdown = (event) => {
+        if (!event.target.closest?.('.setting-option[data-setting-key$="Theme"]')) clearThemePreview();
+    };
     SETTING_DEFINITIONS.forEach((definition) => {
         const row = document.createElement('div');
         row.className = 'setting-row';
@@ -1165,13 +1258,27 @@ function renderSettingsRows() {
             option.setAttribute('aria-pressed', String(state.preferences[definition.key] === value));
             option.addEventListener('click', () => {
                 const restoreFocus = state.settingsOpen;
-                setPreference(definition.key, value);
+                chooseThemeFromSettings(definition.key, value);
                 if (restoreFocus) {
                     const selected = [...elements.settingsRows.querySelectorAll('.setting-option')]
                         .find((button) => button.dataset.settingKey === definition.key && button.dataset.settingValue === String(value));
                     selected?.focus();
                 }
             });
+            if (definition.key === 'lightTheme' || definition.key === 'darkTheme') {
+                const preview = () => previewTheme(definition.key, value);
+                // Touch taps go straight to click; hover previews are for pointers and keyboard focus.
+                option.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') preview(); });
+                option.addEventListener('focus', preview);
+                option.addEventListener('pointerleave', () => {
+                    clearThemePreview();
+                    const focused = document.activeElement;
+                    if (focused !== option && focused?.matches?.('.setting-option[data-setting-key$="Theme"]:focus-visible')) {
+                        previewTheme(focused.dataset.settingKey, focused.dataset.settingValue);
+                    }
+                });
+                option.addEventListener('blur', clearThemePreview);
+            }
             options.appendChild(option);
         });
 
@@ -1194,6 +1301,14 @@ function openSettings() {
 function closeSettings() {
     if (!state.settingsOpen) return;
     state.settingsOpen = false;
+    if (themePreview || familyOverride) {
+        // Back to the saved appearance. A bare preview just snaps back; leaving an Auto family override
+        // (system mode returns) reveals from the theme button.
+        const reveal = Boolean(familyOverride);
+        familyOverride = null;
+        if (reveal) themeRevealPoint = null;
+        applyTheme({ animate: reveal });
+    }
     const overlay = elements.settingsOverlay;
     const panel = overlay.querySelector('.settings-panel');
     overlay.classList.add('is-closing');
@@ -1286,6 +1401,92 @@ function applyScrollFraction(node, fraction) {
     const range = node.scrollHeight - node.clientHeight;
     node.scrollTop = range > 0 ? Math.round(range * Math.min(1, Math.max(0, fraction))) : 0;
     if (node === elements.markdownEditor) syncMarkdownScroll();
+}
+
+// Reader resume: a per-document id plus a content-free scroll location, valid only while the id still matches.
+let readingSaveTimer = 0;
+let readingRestorePending = false;
+function newPositionId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Any new, cleared, restored or edited document gets a new id; a mismatch orphans the old location.
+function rotatePositionId() {
+    state.positionId = newPositionId();
+    clearTimeout(readingSaveTimer);
+}
+
+function readerPositionSnapshot() {
+    const view = elements.readerView;
+    const blocks = elements.readerContent.children;
+    if (!blocks.length) return null;
+    const range = view.scrollHeight - view.clientHeight;
+    if (view.scrollTop <= 1) return { index: 0, count: blocks.length, offset: 0, fraction: 0 };
+    const top = view.getBoundingClientRect().top;
+    let low = 0;
+    let high = blocks.length - 1;
+    while (low < high) { // first block that still reaches into the viewport
+        const mid = (low + high) >> 1;
+        if (blocks[mid].getBoundingClientRect().bottom > top + 1) high = mid;
+        else low = mid + 1;
+    }
+    const rect = blocks[low].getBoundingClientRect();
+    return {
+        index: low,
+        count: blocks.length,
+        offset: Math.max(0, Math.min(Math.round(top - rect.top), Math.round(rect.height))),
+        fraction: range > 0 ? Math.min(1, view.scrollTop / range) : 0
+    };
+}
+
+function flushReadingPosition({ force = false } = {}) {
+    clearTimeout(readingSaveTimer);
+    if (readingRestorePending || state.view !== 'reader' || elements.readerView.hidden || (document.hidden && !force) ||
+        !state.markdown || !state.positionId || !state.preferences.autoSave || state.recoveryWriteFailed) return;
+    const position = readerPositionSnapshot();
+    if (!position) return;
+    try {
+        localStorage.setItem(STORAGE_KEYS.readingPosition, JSON.stringify({ version: 1, positionId: state.positionId, ...position }));
+    } catch (error) { /* resume is optional */ }
+}
+
+function scheduleReadingSave() {
+    if (readingRestorePending) return;
+    clearTimeout(readingSaveTimer);
+    readingSaveTimer = setTimeout(flushReadingPosition, 500);
+}
+
+function restoreReadingPosition(saved) {
+    const view = elements.readerView;
+    const cancel = () => { readingRestorePending = false; };
+    readingRestorePending = true;
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((type) => {
+        window.addEventListener(type, cancel, { once: true, passive: true });
+    });
+    const apply = () => {
+        const pending = readingRestorePending;
+        readingRestorePending = false;
+        if (!pending || state.view !== 'reader' || state.positionId !== saved.positionId || view.scrollTop > 2) return;
+        const blocks = elements.readerContent.children;
+        if (saved.index === 0 && saved.offset === 0 && saved.fraction === 0) return;
+        if (blocks.length === saved.count && blocks[saved.index]) {
+            const target = view.scrollTop + blocks[saved.index].getBoundingClientRect().top - view.getBoundingClientRect().top + saved.offset;
+            view.scrollTop = Math.max(0, Math.min(Math.round(target), view.scrollHeight - view.clientHeight));
+        } else {
+            applyScrollFraction(view, saved.fraction);
+        }
+    };
+    Promise.resolve(document.fonts?.ready).catch(() => {}).then(() => requestAnimationFrame(apply));
+}
+
+function setupReadingPosition(saved) {
+    elements.readerView.addEventListener('scroll', scheduleReadingSave, { passive: true });
+    window.addEventListener('pagehide', () => flushReadingPosition({ force: true }));
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushReadingPosition({ force: true });
+    });
+    if (!saved || state.view !== 'reader') return;
+    restoreReadingPosition(saved);
 }
 
 const editorCarets = { rich: null, markdown: null };
@@ -1430,8 +1631,9 @@ function renderViewSwitch() {
     scheduleOutlineActive();
 }
 
-function closeReader({ focus = false } = {}) {
+function closeReader({ focus = false, save = false } = {}) {
     if (state.view !== 'reader') return;
+    if (save) flushReadingPosition(); // only for the user leaving Reader, never after a document swap
     closeOutlineDrawer({ restore: false });
     const fraction = scrollFraction(elements.readerView);
     const hadFocus = focus || elements.readerView.contains(document.activeElement) || document.activeElement === elements.viewReadButton;
@@ -1447,7 +1649,7 @@ function closeReader({ focus = false } = {}) {
 }
 
 function toggleReader() {
-    if (state.view === 'reader') closeReader({ focus: true });
+    if (state.view === 'reader') closeReader({ focus: true, save: true });
     else openReader();
 }
 
@@ -1766,6 +1968,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     browserDocument = null;
     state.justCleared = withUndo && Boolean(state.markdown);
     state.markdown = '';
+    rotatePositionId();
     state.documentRevision += 1;
     state.currentFileName = '';
     state.currentFilePath = '';
@@ -1792,6 +1995,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
         localStorage.removeItem(STORAGE_KEYS.document);
         localStorage.removeItem(STORAGE_KEYS.documentMeta);
         localStorage.removeItem(STORAGE_KEYS.draftSnapshot);
+        localStorage.removeItem(STORAGE_KEYS.readingPosition);
     } catch (error) {
         console.warn('Unable to clear the saved document:', error);
     }
@@ -1857,7 +2061,13 @@ function clearSavedData() {
         Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
     } catch (error) {
         console.warn('Unable to clear saved data:', error);
+        state.recoveryWriteFailed = true;
+        renderStatusHint();
+        announce('Unable to clear saved data');
+        return;
     }
+    state.recoveryWriteFailed = true;
+    renderStatusHint();
     elements.clearSavedButton.textContent = 'Cleared ✓';
     clearTimeout(savedDataTimer);
     savedDataTimer = setTimeout(() => { elements.clearSavedButton.textContent = 'Clear all'; }, 1600);
@@ -3378,7 +3588,7 @@ function handleEscape(event) {
         closeOutlineDrawer();
     }
     else if (state.findOpen) closeFind();
-    else if (state.view === 'reader' && !event.defaultPrevented) closeReader();
+    else if (state.view === 'reader' && !event.defaultPrevented) closeReader({ save: true });
 }
 
 function handleGlobalKeydown(event) {
@@ -3667,7 +3877,7 @@ function bindEvents() {
     elements.downloadButton.addEventListener('click', saveMarkdown);
     elements.clearButton.addEventListener('click', handleClear);
     elements.openButton.addEventListener('click', openDocument);
-    elements.viewEditButton.addEventListener('click', () => closeReader({ focus: true }));
+    elements.viewEditButton.addEventListener('click', () => closeReader({ focus: true, save: true }));
     elements.viewReadButton.addEventListener('click', openReader);
     elements.settingsButton.addEventListener('click', openSettings);
     elements.settingsClose.addEventListener('click', closeSettings);
@@ -3761,6 +3971,23 @@ function initialize() {
     if (validSnapshot) {
         state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;
         state.lastDiskContent = state.recoveryBaseline ?? '';
+        if (typeof snapshot.positionId === 'string' && snapshot.positionId) state.positionId = snapshot.positionId;
+    }
+    let savedPosition = null;
+    if (validSnapshot && snapshot.markdown && state.preferences.autoSave && !state.recoveryWriteFailed) {
+        const stored = readJsonStorage([STORAGE_KEYS.readingPosition]);
+        if (typeof snapshot.positionId !== 'string' || !snapshot.positionId) {
+            // Older snapshot: add the id once, only if storage still holds exactly what was loaded.
+            try {
+                const current = JSON.parse(localStorage.getItem(STORAGE_KEYS.draftSnapshot));
+                if (current?.version === 1 && current.markdown === snapshot.markdown && !current.positionId) {
+                    localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify({ ...current, positionId: state.positionId }));
+                }
+            } catch (error) { /* resume is optional */ }
+        }
+        if (stored?.version === 1 && state.positionId === stored.positionId && Number.isInteger(stored.index) &&
+            stored.index >= 0 && Number.isInteger(stored.count) && Number.isFinite(stored.offset) && stored.offset >= 0 &&
+            Number.isFinite(stored.fraction) && stored.fraction >= 0 && stored.fraction <= 1) savedPosition = stored;
     }
     renderDocName();
     renderStatusHint();
@@ -3769,6 +3996,7 @@ function initialize() {
     setupDesktopIntegration();
     renderOutlineChrome();
     if (savedDocument) openReader();
+    setupReadingPosition(savedPosition);
 }
 
 initialize();

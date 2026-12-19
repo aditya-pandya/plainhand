@@ -155,6 +155,41 @@ async function main() {
       return document.getElementById('fileInput').type === 'file';
     })()`);
     assert.equal(browserOpen, true, 'browser fallback should retain the file input open flow');
+    // A full storage area must preserve the previous authoritative snapshot and protect exits.
+    const exactRetryText = '# Quota retry\n\nExact recovery text: café 🖋️\n';
+    await evaluate(window, 'persistDocument()');
+    const priorSnapshot = await evaluate(window, `localStorage.getItem('inkdown.draftSnapshot')`);
+    assert.notEqual(priorSnapshot, null, 'quota test requires an existing authoritative snapshot');
+    assert.equal(JSON.parse(priorSnapshot).markdown, draft);
+    const failure = await evaluate(window, `(() => {
+      window.__priorSnapshot = localStorage.getItem('inkdown.draftSnapshot');
+      window.__originalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new DOMException('Full', 'QuotaExceededError'); };
+      state.markdown = ${JSON.stringify(exactRetryText)};
+      state.preferences.autoSave = true;
+      window.desktopBridge = { setUnsavedState: value => { window.__needsPrompt = value.needsPrompt; } };
+      persistDocument();
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return { failed: state.recoveryWriteFailed, prompt: window.__needsPrompt,
+        prevented: event.defaultPrevented,
+        status: document.getElementById('hintText').dataset.state,
+        preserved: localStorage.getItem('inkdown.draftSnapshot') === window.__priorSnapshot };
+    })()`);
+    assert.deepEqual(failure, { failed: true, prompt: true, prevented: true, status: 'warning', preserved: true });
+    const retry = await evaluate(window, `(() => {
+      Storage.prototype.setItem = window.__originalSetItem;
+      persistDocument();
+      return { failed: state.recoveryWriteFailed, prompt: window.__needsPrompt,
+        text: JSON.parse(localStorage.getItem('inkdown.draftSnapshot')).markdown };
+    })()`);
+    assert.deepEqual(retry, { failed: false, prompt: false, text: exactRetryText });
+    assert.notEqual(await evaluate(window, `document.getElementById('hintText').dataset.state`), 'warning',
+      'successful recovery write must clear the storage warning');
+    await reload(window);
+    assert.equal(await evaluate(window, 'state.markdown'), exactRetryText);
+    await evaluate(window, 'clearSavedData()');
+    assert.equal(await evaluate(window, 'hasUnpersistedDocument()'), true);
     console.log('Recovered-draft reattachment smoke test passed.');
   } finally {
     window.destroy();

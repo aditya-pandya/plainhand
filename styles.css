@@ -90,6 +90,55 @@
     --syntax-marker: #466d55;
 }
 
+/* Printed-edition light palettes. Flat tints only. The h1 and the thematic break carry the edition colour
+   (--h1-ink); h2 and below stay in body ink so the hierarchy reads from size and weight, not hue.
+   Primary, secondary and tertiary text and markers aim for 4.5:1 on their own ground (tertiary and markers also on
+   --bg-alt). --text-faint is decorative (dots, placeholders, disabled) and is not held to that ratio. */
+:root[data-palette="light-blueprint"], #app[data-palette="light-blueprint"] {
+    --bg-app: #e8f1fb; --bg-alt: #dae7f6; --surface: #f3f8fd; --surface-hover: #cddff2;
+    --text-primary: #0b1f4a; --text-secondary: #2b4170; --text-tertiary: #4a5f8a; --text-faint: #8fa3c4;
+    --border-color: #b8cce6; --border-subtle: #cfdef0; --accent-primary: #1d3acc; --accent-contrast: #ffffff;
+    --danger: #b3261e; --selection-bg: rgba(29,58,204,.18); --link: #1b36c4; --h1-ink: #1d3acc;
+    --find-bg: #f6e27a; --find-active-bg: #f7a04a; --find-ink: #0b1f4a; --find-active-ink: #0b1f4a;
+    --syntax-marker: #3a55b0;
+}
+
+:root[data-palette="light-saffron"], #app[data-palette="light-saffron"] {
+    --bg-app: #faefb6; --bg-alt: #f2e397; --surface: #fdf7d6; --surface-hover: #ecd986;
+    --text-primary: #2a1708; --text-secondary: #5a3a1a; --text-tertiary: #7a5524; --text-faint: #b59a55;
+    --border-color: #dcc972; --border-subtle: #e8d889; --accent-primary: #cc3317; --accent-contrast: #fffbe6;
+    --danger: #a3200f; --selection-bg: rgba(204,51,23,.2); --link: #b72c12; --h1-ink: #b72c12;
+    --find-bg: #bfd9ee; --find-active-bg: #ff8a5c; --find-ink: #2a1708; --find-active-ink: #2a1708;
+    --syntax-marker: #9a3d14;
+}
+
+:root[data-palette="light-iris"], #app[data-palette="light-iris"] {
+    --bg-app: #ece8f8; --bg-alt: #e2dbf5; --surface: #f6f3fd; --surface-hover: #d3c9ee;
+    --text-primary: #1f1147; --text-secondary: #44357a; --text-tertiary: #5f5190; --text-faint: #9a8fc4;
+    --border-color: #c6bbe6; --border-subtle: #d9d1f0; --accent-primary: #0a7040; --accent-contrast: #f4fbf6;
+    --danger: #b3261e; --selection-bg: rgba(10,112,64,.22); --link: #0a7040; --h1-ink: #3d22a3;
+    --find-bg: #f7e27a; --find-active-bg: #ffb35c; --find-ink: #1f1147; --find-active-ink: #1f1147;
+    --syntax-marker: #5a3eb0;
+}
+
+[data-palette="light-blueprint"] .prose h1,
+[data-palette="light-saffron"] .prose h1,
+[data-palette="light-iris"] .prose h1 { color: var(--h1-ink); }
+
+[data-palette="light-blueprint"] .prose hr,
+[data-palette="light-saffron"] .prose hr { color: var(--accent-primary); }
+[data-palette="light-iris"] .prose hr { color: var(--h1-ink); }
+
+[data-palette="light-blueprint"] .hljs-keyword { color: #b3261e; }
+[data-palette="light-saffron"] .hljs-keyword { color: #1a3f9e; }
+[data-palette="light-iris"] .hljs-keyword { color: #5a2ea8; }
+[data-palette="light-blueprint"] .hljs-comment,
+[data-palette="light-blueprint"] .hljs-quote,
+[data-palette="light-saffron"] .hljs-comment,
+[data-palette="light-saffron"] .hljs-quote,
+[data-palette="light-iris"] .hljs-comment,
+[data-palette="light-iris"] .hljs-quote { color: var(--text-tertiary); }
+
 /* Dark palettes: neutral prose, accent reserved for links, active markers, focus, selection, primary buttons */
 :root[data-palette="dark-midnight"], #app[data-palette="dark-midnight"] {
     --bg-app: #0f1722; --bg-alt: #131d2b; --surface: #182435; --surface-hover: #213047;
@@ -1519,7 +1568,7 @@ kbd {
     line-height: 1.45;
 }
 
-/* Theme rows: six miniature pages, the same component as on the website. */
+/* Theme rows: miniature page swatches, the same component as on the website. */
 .setting-row:has([data-setting-key="lightTheme"]),
 .setting-row:has([data-setting-key="darkTheme"]) {
     flex-direction: column;
@@ -1567,7 +1616,7 @@ kbd {
     width: 18px;
     height: 3px;
     border-radius: 2px;
-    background: var(--sw-ink);
+    background: var(--sw-head, var(--sw-ink));
     opacity: 0.55;
     box-shadow: 0 6px 0 color-mix(in srgb, var(--sw-ink) 70%, transparent), 0 12px 0 color-mix(in srgb, var(--sw-ink) 40%, transparent);
 }
@@ -1602,6 +1651,9 @@ kbd {
 
 .setting-option[data-setting-value="paper"] { --sw-bg: #f0e8dd; --sw-ink: #231c12; --sw-accent: #b4530f; }
 .setting-option[data-setting-value="sage"] { --sw-bg: #eef2ea; --sw-ink: #1f2a1f; --sw-accent: #2a6140; }
+.setting-option[data-setting-value="blueprint"] { --sw-bg: #e8f1fb; --sw-ink: #0b1f4a; --sw-accent: #1d3acc; --sw-head: #1d3acc; }
+.setting-option[data-setting-value="saffron"] { --sw-bg: #faefb6; --sw-ink: #2a1708; --sw-accent: #cc3317; --sw-head: #b72c12; }
+.setting-option[data-setting-value="iris"] { --sw-bg: #ece8f8; --sw-ink: #1f1147; --sw-accent: #0a7040; --sw-head: #3d22a3; }
 .setting-option[data-setting-value="midnight"] { --sw-bg: #0f1722; --sw-ink: #e6ecf7; --sw-accent: #6fd6c4; }
 .setting-option[data-setting-value="onyx"] { --sw-bg: #070707; --sw-ink: #ece9e2; --sw-accent: #e3b341; }
 .setting-option[data-setting-value="ember"] { --sw-bg: #17120f; --sw-ink: #efe8e1; --sw-accent: #e8935f; }
@@ -1610,6 +1662,15 @@ kbd {
     .settings-panel { padding: 16px; }
     .setting-row { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
     .setting-options { max-width: 100%; flex-wrap: wrap; }
+    .setting-options:has([data-setting-key$="Theme"]) { gap: 8px; }
+    .setting-option[data-setting-key$="Theme"] { padding: 9px 8px; font-size: 13.5px; }
+    .setting-option[data-setting-key$="Theme"]::before { left: 8px; }
+    .setting-option[data-setting-key$="Theme"]::after { right: 8px; }
+}
+
+/* Short windows: three rows of swatches must not crowd the panel. */
+@media (max-height: 640px) {
+    .setting-option[data-setting-key$="Theme"] { height: 58px; padding-bottom: 8px; }
 }
 
 .setting-options {
@@ -2127,13 +2188,34 @@ kbd {
         display: none;
     }
 
-    .status-hint {
+    /* Only a warning (storage failure, file conflict) earns space here: a full-width wrapped line above the
+       stats and actions, which stay on the row below. */
+    .status-hint:not([data-state="warning"]) {
         display: none;
     }
 
+    .status-hint[data-state="warning"] {
+        flex: 1 0 100%;
+        order: -1;
+        min-width: 0;
+        padding: 6px 0 2px;
+        overflow: visible;
+        overflow-wrap: anywhere;
+        text-align: left;
+        text-overflow: clip;
+        white-space: normal;
+        color: var(--danger);
+        font-size: 12px;
+        line-height: 1.35;
+    }
+
     .statusbar {
+        flex-wrap: wrap;
         justify-content: space-between;
+        height: auto;
+        min-height: 32px;
         padding: 0 8px 0 16px;
+        row-gap: 0;
     }
 
     .shortcut-list {

@@ -59,7 +59,7 @@ async function main() {
     await evaluate(win, `setPreference('autoSave', false)`);
     assert.equal(await evaluate(win, 'elements.hintText.dataset.state'), 'unsaved', 'content with autosave off should be unsaved');
 
-    for (const theme of ['default', 'paper', 'sage']) {
+    for (const theme of ['default', 'paper', 'sage', 'blueprint', 'saffron', 'iris']) {
       await evaluate(win, `setPreference('lightTheme', ${JSON.stringify(theme)})`);
       // Let the synchronous fallback's CSS color transitions finish before sampling.
       await evaluate(win, `new Promise(resolve => setTimeout(resolve, 360))`);
@@ -102,6 +102,58 @@ async function main() {
       }
     }
     assert.equal(failures.length, 0, `Contrast below 4.5:1:\n${failures.join('\n')}`);
+    const settle = () => evaluate(win, `new Promise(resolve => setTimeout(resolve, 380))`);
+    const option = (theme) => `document.querySelector('[data-setting-key="lightTheme"][data-setting-value="${theme}"]')`;
+    const snapshot = () => evaluate(win, `({markdown: state.markdown, source: getMarkdownEditorText(),
+      saved: localStorage.getItem('inkdown.doc'), status: elements.hintText.dataset.state,
+      prefs: localStorage.getItem('inkdown.prefs')})`);
+    await evaluate(win, `setPreference('appearance', 'light'); setPreference('lightTheme', 'paper')`);
+    await settle();
+    const beforePreview = await snapshot();
+    for (const width of [1200, 320]) {
+      win.setSize(width, 900);
+      await evaluate(win, 'openSettings()');
+      await settle();
+      const swatches = await evaluate(win, `[...document.querySelectorAll('[data-setting-key="lightTheme"]')].map(node => {
+        const rect = node.getBoundingClientRect();
+        return {name: node.textContent.trim(), left: rect.left, right: rect.right, width: rect.width};
+      })`);
+      assert.equal(swatches.length, 6);
+      for (const swatch of swatches) {
+        assert.ok(swatch.name, 'each swatch should have a visible name');
+        assert.ok(swatch.width > 0 && swatch.left >= 0 && swatch.right <= width + 1,
+          `${swatch.name} must fit the ${width}px viewport: ${JSON.stringify(swatch)}`);
+      }
+      await evaluate(win, 'closeSettings()');
+      await settle();
+    }
+    win.setSize(1200, 900);
+    win.show();
+    win.focus();
+    for (const event of ['pointerenter', 'focus']) {
+      await evaluate(win, 'openSettings()');
+      await settle();
+      await evaluate(win, event === 'focus' ? `${option('blueprint')}.focus()` :
+        `${option('blueprint')}.dispatchEvent(new PointerEvent('pointerenter'))`);
+      await settle();
+      assert.equal(await evaluate(win, 'document.documentElement.dataset.palette'), 'light-blueprint', `${event} should preview over the document`);
+      assert.deepEqual(await snapshot(), beforePreview, `${event} preview must preserve source, save status and persisted preferences`);
+      await evaluate(win, 'closeSettings()');
+      await settle();
+      assert.equal(await evaluate(win, 'document.documentElement.dataset.palette'), 'light-paper', 'closing restores saved palette');
+    }
+    for (const appearance of ['dark', 'auto']) {
+      await evaluate(win, `setPreference('appearance', '${appearance}'); openSettings()`);
+      await evaluate(win, `${option('iris')}.click(); closeSettings()`);
+      await settle();
+      assert.equal(await evaluate(win, 'state.preferences.appearance'), appearance === 'auto' ? 'auto' : 'light', 'manual selection switches family while preserving Auto');
+    }
+    await evaluate(win, `setPreference('autoSave', true); setPreference('appearance', 'light')`);
+    await new Promise(resolve => { win.webContents.once('did-finish-load', resolve); win.webContents.reload(); });
+    assert.equal(await evaluate(win, 'state.preferences.lightTheme'), 'iris', 'actual selected palette persists across reload');
+    assert.equal(await evaluate(win, 'document.documentElement.dataset.palette'), 'light-iris');
+    assert.equal(await evaluate(win, 'state.markdown'), fixture, 'palette changes preserve the document');
+
   } finally {
     win.destroy();
   }
