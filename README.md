@@ -4,7 +4,7 @@
 
 A minimal, local Markdown reader and editor for the browser and macOS.
 
-Open a document to read it, then switch to Edit when you want to change it. Cmd+E toggles Reader and Edit. In Edit, Cmd+Shift+E (Ctrl+Shift+E on Windows/Linux) switches between rich text and Markdown in place, and you can turn pasted rich text into clean Markdown. Find works in either view. No account or content upload.
+Open a document to read it, then switch to Edit when you want to change it. Cmd+E toggles Reader and Edit, and double-clicking a passage in Reader edits it in place until you press Esc. In Edit, Cmd+Shift+E (Ctrl+Shift+E on Windows/Linux) switches between rich text and Markdown in place, and you can turn pasted rich text into clean Markdown. Find works in either view. No account or content upload.
 
 ![Plainhand macOS preview](./docs/assets/plainhand-macos-preview.png)
 
@@ -12,12 +12,13 @@ Open a document to read it, then switch to Edit when you want to change it. Cmd+
 
 Download the Apple Silicon preview:
 
-- [Plainhand-1.5.0-preview.1-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.5.0-preview.1/Plainhand-1.5.0-preview.1-arm64.dmg)
-- [Plainhand-1.5.0-preview.1-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.5.0-preview.1/Plainhand-1.5.0-preview.1-arm64.zip)
+- [Plainhand-1.6.0-preview.1-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.1/Plainhand-1.6.0-preview.1-arm64.dmg)
+- [Plainhand-1.6.0-preview.1-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.1/Plainhand-1.6.0-preview.1-arm64.zip)
 - Supported Macs: Apple Silicon only
 - Signature: ad-hoc signed, not signed with a Developer ID certificate, and not notarized
+- Updates: there is no automatic updater in this public preview, so install new versions manually
 
-The v1.2.0 release predates the features described below. The preview has no Developer ID signature and is not notarized, so macOS may show a Gatekeeper warning.
+The preview has no Developer ID signature and is not notarized, so macOS may show a Gatekeeper warning.
 
 ### Why macOS warns you
 
@@ -38,15 +39,15 @@ You do not have to take my word for it. Here is what you can check yourself:
 
 ### How to open it
 
-1. Download `Plainhand-1.5.0-preview.1-arm64.dmg` using the link above.
+1. Download `Plainhand-1.6.0-preview.1-arm64.dmg` using the link above.
 2. Open the DMG and move Plainhand to Applications.
 3. Control-click or right-click Plainhand, choose Open, then confirm Open.
 
 If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Plainhand.
 
-## 1.6.0-preview.1 (source only)
+## 1.6.0-preview.1
 
-The downloads above are 1.5.0-preview.1 and do not include the features below. Version 1.6.0-preview.1 exists only in this source tree. There is no signed or notarized 1.6.0 download yet. To try it, run it from source (see [Desktop Development](#desktop-development)).
+The downloads above are 1.6.0-preview.1. You can also run it from source (see [Desktop Development](#desktop-development)).
 
 - **Edit from Reader.** Double-click a passage in Reader to edit it in place. Press Esc to return to Reader with your edit kept and the passage still in view.
 - **Reader navigation.** Footnotes link to their notes and back. Sections fold and unfold. After following a link or footnote, Back (Cmd+[ or Ctrl+[) returns to your previous place.
@@ -54,10 +55,11 @@ The downloads above are 1.5.0-preview.1 and do not include the features below. V
 - **Focus mode.** Cmd+Shift+D (Ctrl+Shift+D) hides the surrounding controls. Esc or the same shortcut exits. The state is not saved.
 - **Print and PDF.** Print the rendered document or export a PDF. The Print header and page numbers setting is off by default.
 - **Finder.** File > Reveal in Finder shows the open file in the macOS app.
-- **Recent documents.** Open Recent lists files you opened or saved. In the macOS app, Clear Menu empties the list. In the browser, recents are kept as file handles in this browser's local storage, so Plainhand reopens a file without storing a copy of its contents. The browser may ask for permission again, and if you decline, the file does not open. The recent list has a clear button that removes the handles. Nothing is uploaded.
+- **Three new light themes.** Blueprint, Saffron and Iris join Default, Paper and Sage.
+- **Recent documents.** Open Recent lists files you opened or saved. In the macOS app, Clear Menu empties the list. In supported browsers, recents remember file handles in IndexedDB, so Plainhand reopens a file without storing a copy of its contents. The browser may ask for permission again, and if you decline, the file does not open. The recent list has a clear button that removes the handles. Auto-save separately keeps your draft in local storage. Nothing is uploaded.
 - **Syntax preservation.** Markdown you do not touch keeps its original source, including spacing, comments and HTML blocks, when you edit another passage. Rich edits to a passage can still rewrite that passage's syntax. Unusual constructs the parser cannot map back to the source may be normalized.
 
-A future signed release with an opt-in updater is described in [docs/native-release.md](./docs/native-release.md). No signed downloads exist today.
+A future signed release with an opt-in updater is described in [docs/native-release.md](./docs/native-release.md). No Developer ID signed or notarized downloads exist today.
 
 ## What It Does
 
@@ -131,7 +133,7 @@ The app can open normal external links only when you explicitly click them. It d
 
 ## Release Notes
 
-See [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md) for the current preview notes, [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
+See [v1.6.0-preview.1](./docs/release-notes/v1.6.0-preview.1.md) for the current preview notes, [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md), [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
 
 The [core product audit](./docs/CORE_AUDIT.md) records the current baseline, competitor references, and remaining gaps.
 
