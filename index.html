@@ -169,18 +169,19 @@
         </div>
         </div>
 
-        <footer class="statusbar" aria-label="Document status">
-            <span class="document-stats" id="documentStats">0 words · 0 characters</span>
-            <span class="status-hint" id="hintText" role="status">Saved on this device</span>
-            <span id="compactName" hidden></span>
-            <button class="footer-action" id="linkFolderButton" title="Allow nearby images and Markdown links to load from a folder" hidden>Link folder…</button>
-            <button class="footer-action recovery-action" id="reconnectFileButton" hidden>Reconnect file…</button>
-            <button class="footer-action" id="clearButton" title="Clear the document  ⌘N">Clear</button>
-        </footer>
+        <div class="status-area">
+            <footer class="statusbar" aria-label="Document status">
+                <span class="document-stats" id="documentStats">0 words · 0 characters</span>
+                <span class="status-hint" id="hintText" role="status">Saved on this device</span>
+                <span id="compactName" hidden></span>
+                <button class="footer-action" id="linkFolderButton" title="Allow nearby images and Markdown links to load from a folder" hidden>Link folder…</button>
+                <button class="footer-action recovery-action" id="reconnectFileButton" hidden>Reconnect file…</button>
+                <button class="footer-action" id="clearButton" title="Clear the document  ⌘N">Clear</button>
+            </footer>
+            <div class="toast" id="toast" aria-hidden="true" hidden></div>
+        </div>
 
         <input id="fileInput" type="file" accept=".md,.markdown,.txt,.html,.htm" hidden>
-
-        <div class="toast" id="toast" aria-hidden="true" hidden></div>
 
         <div class="drag-overlay" id="dragOverlay" aria-hidden="true" hidden>
             <div>

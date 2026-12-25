@@ -60,6 +60,13 @@ async function main() {
         states.push(read());
         state.preferences.autoSave = true;
         states.push(read());
+        const toast = document.getElementById('toast');
+        toast.textContent = 'Downloaded ' + state.currentFileName;
+        toast.hidden = false;
+        const toastBox = toast.getBoundingClientRect();
+        if (toastBox.bottom > document.querySelector('.statusbar').getBoundingClientRect().top ||
+            toastBox.left < 0 || toastBox.right > innerWidth) throw Error('Toast covers status or clips');
+        toast.hidden = true;
         state.recoveryWriteFailed = true;
         states.push(read());
         return states;
