@@ -171,7 +171,8 @@
 
         <footer class="statusbar" aria-label="Document status">
             <span class="document-stats" id="documentStats">0 words · 0 characters</span>
-            <span class="status-hint" id="hintText">Saved on this device</span>
+            <span class="status-hint" id="hintText" role="status">Saved on this device</span>
+            <span id="compactName" hidden></span>
             <button class="footer-action" id="linkFolderButton" title="Allow nearby images and Markdown links to load from a folder" hidden>Link folder…</button>
             <button class="footer-action recovery-action" id="reconnectFileButton" hidden>Reconnect file…</button>
             <button class="footer-action" id="clearButton" title="Clear the document  ⌘N">Clear</button>
@@ -209,7 +210,7 @@
 
                 <div class="settings-meta">
                     <p>Everything stays on this device. Offline, no account.</p>
-                    <p>Plainhand 1.3.0-preview.3 · © 2026 Aditya Pandya · <a href="https://github.com/aditya-pandya/plainhand/issues" target="_blank" rel="noopener noreferrer">Send feedback</a></p>
+                    <p><span id="appVersion">Plainhand Web</span> · © 2026 Aditya Pandya · <a href="https://github.com/aditya-pandya/plainhand/issues" target="_blank" rel="noopener noreferrer">Send feedback</a></p>
                 </div>
             </section>
         </div>

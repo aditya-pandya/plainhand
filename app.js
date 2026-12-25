@@ -872,6 +872,10 @@ function renderDocName() {
     elements.docName.textContent = state.currentFileName + (state.recoveredDocument ? ' (recovered)' : state.currentFilePath &&
         (state.markdown !== state.lastSavedMarkdown || state.fileConflict) ? ' •' : '');
     elements.docName.hidden = !state.currentFileName;
+    const compactName = document.getElementById('compactName');
+    compactName.textContent = state.currentFileName;
+    compactName.title = state.currentFileName;
+    compactName.hidden = !state.currentFileName;
     document.title = state.currentFileName ? `${state.currentFileName} · Plainhand` : 'Plainhand';
     const savesToSource = Boolean(state.currentFilePath && state.currentFileKind === 'markdown');
     elements.downloadButton.title = savesToSource ? 'Save  ⌘S' : 'Save as .md  ⌘S';
@@ -886,36 +890,47 @@ function hasUnpersistedDocument() {
 
 function renderStatusHint() {
     window.desktopBridge?.setUnsavedState?.({ needsPrompt: hasUnpersistedDocument() });
-    if (state.copied) return;
     elements.reconnectFileButton.hidden = !(state.recoveredDocument && state.recoveredSourcePath &&
         state.recoveryKind === 'markdown' && typeof state.recoveryBaseline === 'string' && window.desktopBridge?.openFile);
     let saveState = 'saved';
+    let label;
     if (state.fileConflict) {
         saveState = 'warning';
-        elements.hintText.textContent = 'File changed outside Plainhand · Save to resolve';
+        label = 'File changed outside Plainhand · Save to resolve';
     } else if (state.preferences.autoSave && state.recoveryWriteFailed && hasUnpersistedDocument()) {
         saveState = 'warning';
-        elements.hintText.textContent = 'Draft not saved · Save to keep your changes';
+        label = 'Draft not saved · Save to keep your changes';
     } else if (state.recoveredDocument) {
         saveState = 'unsaved';
-        elements.hintText.textContent = state.recoveredSourcePath && window.desktopBridge
+        label = state.recoveredSourcePath && window.desktopBridge
             ? 'Recovered draft · reconnect the original file or Save As'
             : 'Recovered draft · Save As to keep it';
     } else if (state.currentFilePath && state.currentFileKind !== 'markdown') {
         saveState = 'unsaved';
-        elements.hintText.textContent = 'Imported document · save as Markdown to keep edits';
+        label = 'Imported document · save as Markdown to keep edits';
     } else if (state.currentFilePath && state.markdown !== state.lastSavedMarkdown) {
         saveState = 'unsaved';
-        elements.hintText.textContent = state.preferences.autoSave
+        label = state.preferences.autoSave
             ? 'Unsaved file changes · recovery saved on this device'
             : 'Unsaved file changes';
     } else if (state.currentFilePath) {
-        elements.hintText.textContent = 'File saved';
+        label = 'File saved';
     } else {
-        if (!state.preferences.autoSave) saveState = state.markdown ? 'unsaved' : 'off';
-        elements.hintText.textContent = state.preferences.autoSave ? 'Saved on this device'
-            : state.markdown ? 'Unsaved document · Save to keep it' : 'Auto-save off';
+        // Browser imports have a name but no writable handle. A local draft
+        // is distinct from saving changes back to the original file.
+        const dirty = state.currentFileName ? state.markdown !== state.lastSavedMarkdown : hasUnpersistedDocument();
+        if (dirty) {
+            saveState = 'unsaved';
+            label = state.preferences.autoSave
+                ? 'Draft saved on this device · Save a copy to keep your file changes'
+                : 'Unsaved document · Save to keep it';
+        } else {
+            if (!state.preferences.autoSave) saveState = 'off';
+            label = state.preferences.autoSave ? 'Draft saved on this device' : 'Auto-save off';
+        }
     }
+    // Replacing the same live-region text on each keystroke repeats the announcement.
+    if (elements.hintText.textContent !== label) elements.hintText.textContent = label;
     elements.hintText.dataset.state = saveState;
 }
 
@@ -2226,7 +2241,6 @@ async function copyMarkdown() {
     label.textContent = 'Copied';
     softEnter(label, { duration: 160, rise: 3 });
     elements.copyButton.classList.add('is-copied');
-    elements.hintText.textContent = 'Markdown copied to clipboard';
     announce('Markdown copied to clipboard', { toast: false });
     clearTimeout(copiedTimer);
     copiedTimer = setTimeout(() => {
@@ -4065,6 +4079,9 @@ function bindChromeMotion() {
 }
 
 function initialize() {
+    if (window.desktopBridge?.appVersion) {
+        document.getElementById('appVersion').textContent = 'Plainhand ' + window.desktopBridge.appVersion;
+    }
     loadPreferences();
     configureConverters();
     applyTheme();

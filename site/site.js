@@ -14,7 +14,7 @@
     '| --- | --- |',
     '| Cmd F | Find |',
     '| Cmd S | Save |',
-    '| Cmd E | Read / Edit |',
+    '| Cmd E | Reader / Edit |',
     '',
     '## Read & revise',
     '',

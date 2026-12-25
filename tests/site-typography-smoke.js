@@ -48,16 +48,21 @@ function geometry() {
   // Leading whitespace is collapsed by flex layout, so measure the ink boxes.
   const gap = labelRange.getBoundingClientRect().left - downloadRange.getBoundingClientRect().right;
   const labelVisible = getComputedStyle(label).display !== 'none';
-  const linkStyle = getComputedStyle(link);
-  const extraWidth = rect(link).width - downloadRange.getBoundingClientRect().width - parseFloat(linkStyle.paddingLeft) - parseFloat(linkStyle.paddingRight);
-  return { errors, worstWidth, widthError, positionError, compared, italic, bold, gap, labelVisible, extraWidth,
+  const mobile = document.querySelector('.top .line-m');
+  const preview = !rect(link).width && rect(mobile).width > 0 && rect(mobile).right <= innerWidth &&
+    mobile.hash === '#mac-preview' && !!document.querySelector(mobile.hash);
+  const controlsClear = rect(document.querySelector('.controls')).top >= rect(document.querySelector('.spread')).bottom - 1;
+  const shortcutsFree = ['s', 'e'].every(key => document.dispatchEvent(new KeyboardEvent('keydown', {
+    key, metaKey: true, ctrlKey: true, cancelable: true, bubbles: true,
+  })));
+  return { errors, worstWidth, widthError, positionError, compared, italic, bold, gap, labelVisible, preview, controlsClear, shortcutsFree,
     count: { ghosts: ghosts.length, live: live.length }, dpr: devicePixelRatio,
     overflow: document.documentElement.scrollWidth > innerWidth };
 }
 async function main() {
   await app.whenReady(); fs.mkdirSync(artifacts, { recursive: true });
   const results = [];
-  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1280, 900, 1], [390, 844, 1]]) {
+  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1280, 900, 1], [390, 844, 1], [375, 667, 1], [360, 640, 1], [320, 568, 1]]) {
     const win = new BrowserWindow({ show: false, width, height, useContentSize: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'site-spacing-qa-' + Date.now() + '-' + width } });
     console.log('Checking', width, height, dpr);
@@ -84,7 +89,8 @@ async function main() {
       check(result.positionError < .55, label + ' glyph position error ' + result.positionError.toFixed(3) + 'px');
       check(!result.overflow, label + ' page overflows horizontally');
       if (width > 600) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
-      else check(!result.labelVisible && Math.abs(result.extraWidth) < 1, label + ' hidden label leaves a dangling gap');
+      else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
+      check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
       if (width === 1483 || width === 390) fs.writeFileSync(path.join(artifacts, label + '.png'), (await wc.capturePage()).toPNG());
       // Exercise the existing controls and geometry rebuilding without changing
       // animation timing or replacing production functions with test hooks.
@@ -112,7 +118,7 @@ async function main() {
   }
   fs.writeFileSync(path.join(artifacts, 'metrics.json'), JSON.stringify({ site, results, failures }, null, 2));
   if (failures.length) throw new Error(failures.join('\n'));
-  console.log('Site typography smoke passed: four viewports, native glyph metrics, word gap, controls, reduced motion, edit and resize. Artifacts: ' + artifacts);
+  console.log('Site typography smoke passed: seven viewports, native glyph metrics, word gap, controls, reduced motion, edit and resize. Artifacts: ' + artifacts);
 }
 const watchdog = setTimeout(() => { console.error('Typography QA exceeded 45 seconds'); app.exit(1); }, 45000);
 main().then(() => app.quit()).catch(error => { console.error(error); app.exitCode = 1; app.exit(1); }).finally(() => clearTimeout(watchdog));

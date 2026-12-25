@@ -43,6 +43,7 @@
     <nav aria-label="Primary">
       <a class="go" href="https://plainhand.adityapandya.com/app/">Open app<svg class="arr" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h11M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a>
       <a class="line" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.2/Plainhand-1.6.0-preview.2-arm64.zip">Download<span class="more-label"> for Mac</span></a>
+      <a class="line line-m" href="#mac-preview">Mac preview</a>
       <a class="plain" href="https://github.com/aditya-pandya/plainhand">GitHub</a>
     </nav>
   </header>
@@ -56,7 +57,7 @@
         <p>A <strong>local</strong> Markdown reader and editor for the browser and Apple Silicon Macs. Switch between rich text and <em>source</em>.</p>
         <h3>Shortcuts</h3>
         <table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
-          <tr><td>Cmd F</td><td>Find</td></tr><tr><td>Cmd S</td><td>Save</td></tr><tr><td>Cmd E</td><td>Read / Edit</td></tr>
+          <tr><td>Cmd F</td><td>Find</td></tr><tr><td>Cmd S</td><td>Save</td></tr><tr><td>Cmd E</td><td>Reader / Edit</td></tr>
         </tbody></table>
         <h3>Read &amp; revise</h3>
         <p>Open a file in Reader. Choose Edit to revise it in rich text or Markdown.</p>
@@ -97,7 +98,7 @@
       <span class="win-brand"><svg aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</span>
       <span class="win-switch" role="group" aria-label="View">
         <button type="button" class="on" id="demoEdit" aria-pressed="true">Edit</button>
-        <button type="button" id="demoRead" aria-pressed="false">Read</button>
+        <button type="button" id="demoRead" aria-pressed="false">Reader</button>
       </span>
       <span class="win-words" id="demoCount" aria-hidden="true">31 words</span>
     </div>
@@ -129,10 +130,10 @@ Markdown on the left, a **page** on the right.
 
 <section class="sec index quiet" id="index" aria-labelledby="index-title">
   <div class="sec-head">
-    <h2 id="index-title">Built for reading first. <span>Open a document to read it, switch to Edit when you want to change it. Try the shortcuts on this page.</span></h2>
+    <h2 id="index-title">Keyboard shortcuts in Plainhand. <span>Open a document in Reader. Switch to Edit to make changes.</span></h2>
   </div>
-  <ol class="verbs">
-    <li data-keys="mod+e"><span class="verb">Read</span><span class="verb-copy">Markdown, text and HTML open as a formatted page. Double-click a passage to edit it, and press Esc to return.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
+  <ol class="verbs" aria-label="Keyboard shortcuts in Plainhand">
+    <li data-keys="mod+e"><span class="verb">Reader</span><span class="verb-copy">Markdown, text and HTML open as a formatted page. Double-click a passage to edit it, and press Esc to return.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
     <li data-keys="mod+shift+e"><span class="verb">Edit</span><span class="verb-copy">Switch between rich text and Markdown without leaving the document.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>E</kbd></span></li>
     <li data-keys="mod+f"><span class="verb">Find</span><span class="verb-copy">In either view, with next, previous and replace in Markdown.</span><span class="caps"><kbd>⌘</kbd><kbd>F</kbd></span></li>
     <li data-keys="mod+shift+o"><span class="verb">Jump</span><span class="verb-copy">To any heading from a searchable list.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>O</kbd></span></li>
@@ -175,7 +176,7 @@ Markdown on the left, a **page** on the right.
   <div class="limits">
     <h3>Limits, plainly</h3>
     <p>Images in a document can still load from the web. Converting pasted rich text is best effort, and complex layouts may not survive.</p>
-    <p>The Mac preview is Apple Silicon only. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.2/README.md">the README explains how to open it.</a></p>
+    <p id="mac-preview">The Mac preview is Apple Silicon only. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.2/README.md">the README explains how to open it.</a></p>
   </div>
 </section>
 

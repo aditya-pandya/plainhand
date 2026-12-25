@@ -1370,6 +1370,8 @@ kbd {
     white-space: nowrap;
 }
 
+#compactName { display: none; }
+
 .document-stats {
     font-variant-numeric: tabular-nums;
 }
@@ -2232,13 +2234,17 @@ kbd {
         display: none;
     }
 
-    /* Only a warning (storage failure, file conflict) earns space here: a full-width wrapped line above the
-       stats and actions, which stay on the row below. */
-    .status-hint:not([data-state="warning"]) {
-        display: none;
+    .shortcut-list {
+        grid-template-columns: 1fr;
     }
+}
 
-    .status-hint[data-state="warning"] {
+/* The wordmark gives way before the switch and controls can collide. */
+@media (max-width: 719px) {
+    /* Keep actionable save states in view without competing with the text. */
+    .status-hint[data-state="saved"] { display: none; }
+
+    .status-hint:is([data-state="warning"], [data-state="unsaved"], [data-state="off"]) {
         flex: 1 0 100%;
         order: -1;
         min-width: 0;
@@ -2248,9 +2254,19 @@ kbd {
         text-align: left;
         text-overflow: clip;
         white-space: normal;
-        color: var(--danger);
+        color: var(--text-secondary);
         font-size: 12px;
         line-height: 1.35;
+    }
+
+    .status-hint[data-state="warning"] { color: var(--danger); }
+    .statusbar:has(#compactName:not([hidden])) .document-stats { display: none; }
+    #compactName:not([hidden]) {
+        display: block;
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .statusbar {
@@ -2262,13 +2278,7 @@ kbd {
         row-gap: 0;
     }
 
-    .shortcut-list {
-        grid-template-columns: 1fr;
-    }
-}
 
-/* The wordmark gives way before the switch and controls can collide. */
-@media (max-width: 719px) {
     .wordmark,
     .doc-name {
         display: none;

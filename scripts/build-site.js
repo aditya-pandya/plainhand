@@ -70,6 +70,12 @@ async function main() {
   for (const file of appFiles) {
     await fs.copyFile(path.join(root, file), path.join(appDirectory, file));
   }
+  const appIndex = path.join(appDirectory, 'index.html');
+  const appHtml = await fs.readFile(appIndex, 'utf8');
+  const versionLabel = '<span id="appVersion">Plainhand Web</span>';
+  if (!appHtml.includes(versionLabel)) throw new Error('Missing web version label');
+  await fs.writeFile(appIndex, appHtml.replace(versionLabel,
+    `<span id="appVersion">Plainhand Web ${require('../package.json').version}</span>`));
   await Promise.all(['assets', 'vendor'].map((directory) =>
     fs.cp(path.join(root, directory), path.join(appDirectory, directory), { recursive: true })
   ));

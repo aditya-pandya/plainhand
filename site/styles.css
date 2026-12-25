@@ -61,6 +61,8 @@ a{color:inherit;text-underline-offset:.18em}
 .top nav .go:hover{background:#fff;text-decoration:none}
 .arr{width:16px;height:16px;flex:none;transition:transform .2s}
 .go:hover .arr,.btn.primary:hover .arr{transform:translateX(3px)}
+.top nav .line-m{display:none}
+#mac-preview{scroll-margin-block-start:90px}
 .top nav .line{box-shadow:inset 0 0 0 2px #fff;gap:.3em}/* flex strips the span's leading space; gap restores it, and vanishes with the hidden span on mobile */
 
 /* ---------- the field: source and page share one area ---------- */
@@ -179,7 +181,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 
 @media (max-width:820px){
   .top{min-height:60px}
-  .top nav .plain,.more-label{display:none}
+  .top nav .plain,.more-label,.top nav .line:not(.line-m){display:none}
+  .top nav .line-m{display:inline-flex}
   .top nav{gap:6px}
   .top nav a{padding:0 10px;font-size:14px}
   .top nav .go{gap:8px;padding:0 12px 0 14px;font-size:14px}
@@ -192,7 +195,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .g-read .rh-lede{grid-row:3;max-width:none}
   .g-read .rh-lanes{grid-row:4;grid-template-columns:minmax(0,1fr);row-gap:0}
   .g-read .b-p:not(.rh-lede),.g-read .li,.g-read .b-code,.g-read .b-tr{max-width:none}
-  .controls{gap:0 8px;padding-block:2px}
+  .controls{position:relative;gap:0 8px;padding-block:2px}/* in flow on phones: never floats over text or the keyboard */
   .slider{flex:1 1 100px}
   .controls .push{margin-left:0}
   .edit-panel{bottom:108px;max-height:60svh;overflow:auto}
@@ -438,6 +441,11 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 }
 
 @media (max-width:480px){#editToggle{display:none}}
+@media (max-width:400px){
+  .top{gap:6px}.top .brand{font-size:0;gap:0;min-width:36px}.top .brand svg{width:26px}
+  .top nav{gap:4px}.top nav a{padding:0 8px;font-size:13px}.top nav .go{padding:0 10px;gap:6px}
+}
+@media (max-height:760px), (max-width:820px){.controls{position:relative;animation:none}}
 @media (prefers-reduced-motion:reduce){
   .doc,.arr,.bar,.window,.reveal,.sw-page,.btn::before{transition:none!important}
   .js .window,.js .reveal{opacity:1;transform:none}

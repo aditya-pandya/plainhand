@@ -138,24 +138,12 @@
     btnRead.addEventListener('click', function () { setView(true); });
   }
 
-  /* ---------- 02: keycaps press for the real shortcut, and as each row crosses the middle ---------- */
+  /* ---------- 02: keycaps press as each row crosses the middle ---------- */
   var rows = Array.prototype.slice.call(document.querySelectorAll('.verbs li'));
   function press(li) {
     li.classList.remove('press'); void li.offsetWidth; li.classList.add('press');
     setTimeout(function () { li.classList.remove('press'); }, 180);
   }
-  document.addEventListener('keydown', function (e) {
-    if (e.repeat) return;
-    var mod = IS_MAC ? e.metaKey : e.ctrlKey;
-    if (!mod || e.target === src) return;
-    var k = (e.key || '').toLowerCase();
-    var combo = 'mod+' + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + (e.code && /^Key/.test(e.code) ? e.code.slice(3).toLowerCase() : k);
-    rows.forEach(function (li) {
-      if (li.getAttribute('data-keys') !== combo) return;
-      press(li);
-      if (combo === 'mod+s') e.preventDefault(); /* a "save page" dialog helps nobody here */
-    });
-  });
   if (!reduce.matches && 'IntersectionObserver' in window) {
     var cio = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) { if (e.isIntersecting) press(e.target); });
