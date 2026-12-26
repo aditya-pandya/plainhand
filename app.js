@@ -878,7 +878,7 @@ function renderDocName() {
     compactName.hidden = !state.currentFileName;
     document.title = state.currentFileName ? `${state.currentFileName} · Plainhand` : 'Plainhand';
     const savesToSource = Boolean(state.currentFilePath && state.currentFileKind === 'markdown');
-    elements.downloadButton.title = savesToSource ? 'Save  ⌘S' : 'Save as .md  ⌘S';
+    elements.downloadButton.title = platformLabel(savesToSource ? 'Save  ⌘S' : 'Save as .md  ⌘S');
     elements.downloadButton.setAttribute('aria-label', savesToSource ? 'Save file' : 'Save Markdown');
 }
 

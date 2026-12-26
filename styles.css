@@ -1277,6 +1277,11 @@ kbd {
     text-align: center;
 }
 
+/* Touch screens have no keys to press. recent-ui.css does the same for the recent file. */
+@media (hover: none), (pointer: coarse) {
+    .empty-key kbd { display: none; }
+}
+
 .empty-hint {
     margin: 18px 0 0;
     color: var(--text-tertiary);
