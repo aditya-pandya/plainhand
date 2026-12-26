@@ -5,6 +5,8 @@
   'use strict';
   var root = document.documentElement;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /* reduced motion turned on part way */
+  function onReduce(finish) { reduce.addEventListener('change', function () { if (reduce.matches) finish(); }); }
   var IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   function $(id) { return document.getElementById(id); }
   function onView(el, fn, opts) {
@@ -126,6 +128,7 @@
     if (!reduce.matches) { src.value = ''; render(false); }
     src.addEventListener('input', function () { render(true); });
     ['pointerdown', 'keydown', 'focusin'].forEach(function (t) { demo.addEventListener(t, function () { stopTyping(true); }); });
+    onReduce(function () { stopTyping(true); });
     onView(demo, function () { demo.classList.add('in'); if (!handedOver) startTimer = setTimeout(typeSample, reduce.matches ? 0 : 650); }, { threshold: 0.35 });
     var srcTop = 0;
     var setView = function (reading) {
@@ -150,7 +153,7 @@
   }
   if (!reduce.matches && 'IntersectionObserver' in window) {
     var cio = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) press(e.target); });
+      entries.forEach(function (e) { if (e.isIntersecting && !reduce.matches) press(e.target); });
     }, { rootMargin: '-49% 0px -49% 0px' });
     rows.forEach(function (li) { cio.observe(li); });
   }
@@ -209,6 +212,7 @@
     };
     var paint = function () {
       raf = 0;
+      if (reduce.matches) { stars.style.setProperty('--e', '1'); night.style.clipPath = 'none'; return; }
       var r = close.getBoundingClientRect(), vh = innerHeight;
       var p = Math.min(1, Math.max(0, (vh * 0.6 - r.top) / (vh * 0.6 + 40)));
       var e = p * p * (3 - 2 * p);
@@ -216,9 +220,10 @@
       night.style.clipPath = p >= 1 ? 'none' : clipFor(-0.04 + e * 1.08, r.width, r.height);
     };
     var onScroll = function () { if (active && !raf) raf = requestAnimationFrame(paint); };
-    if (reduce.matches) { stars.style.setProperty('--e', '1'); night.style.clipPath = 'none'; }
+    if (reduce.matches) paint();
     else {
       stars.style.setProperty('--e', '0');
+      onReduce(paint);
       new IntersectionObserver(function (en) { active = en[0].isIntersecting; if (active) onScroll(); }).observe(close);
       addEventListener('scroll', onScroll, { passive: true });
       addEventListener('resize', onScroll);
