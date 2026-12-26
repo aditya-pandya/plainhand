@@ -810,24 +810,54 @@ function loadHighlightAssets() {
     return highlightLoadPromise;
 }
 
-function applyCodeHighlighting(root) {
-    root.querySelectorAll('pre code').forEach((block) => {
+// Coloring a block replaces everything in it, so put the caret back where it was.
+function keepSelectionIn(block) {
+    const selection = window.getSelection();
+    const places = [[selection.anchorNode, selection.anchorOffset], [selection.focusNode, selection.focusOffset]];
+    if (!places.some(([node]) => node && block.contains(node))) return () => {};
+    const saved = places.map(([node, offset]) => {
+        if (!block.contains(node)) return () => [node, offset];
+        const before = document.createRange();
+        before.selectNodeContents(block);
+        before.setEnd(node, offset);
+        const length = before.toString().length;
+        return () => {
+            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+            let left = length;
+            while (walker.nextNode()) {
+                if (left <= walker.currentNode.data.length) return [walker.currentNode, left];
+                left -= walker.currentNode.data.length;
+            }
+            return [block, block.childNodes.length];
+        };
+    });
+    return () => selection.setBaseAndExtent(...saved[0](), ...saved[1]());
+}
+
+function applyCodeHighlighting(blocks) {
+    blocks.forEach((block) => {
+        const restore = keepSelectionIn(block);
         try {
             hljs.highlightElement(block);
         } catch (error) {
             console.warn('Code highlighting failed:', error);
         }
+        restore();
     });
 }
 
 function highlightCode(root) {
-    if (!root.querySelector('pre code')) return;
+    const blocks = Array.from(root.querySelectorAll('pre code'));
+    if (!blocks.length) return;
     if (typeof hljs !== 'undefined') {
-        applyCodeHighlighting(root);
+        applyCodeHighlighting(blocks);
         return;
     }
+    // The first time, the script can take a while. Leave code alone that someone has edited since,
+    // or undo would no longer work in it.
+    const before = blocks.map((block) => block.textContent);
     loadHighlightAssets()
-        .then(() => applyCodeHighlighting(root))
+        .then(() => applyCodeHighlighting(blocks.filter((block, index) => block.isConnected && block.textContent === before[index])))
         .catch((error) => console.warn('Code highlighting unavailable:', error));
 }
 

@@ -125,6 +125,27 @@ async function main() {
     })()`);
     assert.ok(slow < 3000, `long runs took ${slow} ms`);
 
+    // Colors for code arrive a moment after the first document that has any.
+    for (const early of ['', 'a']) {
+      const late = await js(`(async () => {
+        await loadHighlightAssets();
+        const ready = hljs;
+        let arrive;
+        hljs = undefined;
+        highlightLoadPromise = new Promise((resolve) => { arrive = resolve; });
+        setDocumentFromMarkdown(${JSON.stringify('```js\nconst END = 1\n```')});
+        elements.richEditor.focus();
+        getSelection().collapse(elements.richEditor.querySelector('code').firstChild, 6);
+        if (${JSON.stringify(early)}) document.execCommand('insertText', false, ${JSON.stringify(early)});
+        hljs = ready;
+        arrive();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        document.execCommand('insertText', false, 'b');
+        return [state.markdown, elements.richEditor.querySelectorAll('.hljs').length];
+      })()`);
+      assert.deepEqual(late, [`\`\`\`js\nconst ${early}bEND = 1\n\`\`\``, early ? 0 : 1]);
+    }
+
     // The warning can open while someone types. The next space must not press one of its buttons.
     await open('<!-- note -->\n\nEND');
     await type('a');
