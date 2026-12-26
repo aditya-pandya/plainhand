@@ -9,7 +9,7 @@ function syncStaticFrontend() {
   const files = [
     'index.html', 'styles.css', 'app.js', 'clear-storage.html', 'favicon.svg',
     'editor-commands.js', 'browser-files.js',
-    'source-preservation.js', 'reading-edit.js', 'navigation.js', 'appearance.js',
+    'source-preservation.js', 'reading-edit.js', 'rich-format.js', 'navigation.js', 'appearance.js',
     'recent-ui.js', 'appearance.css', 'navigation.css', 'recent-ui.css'
   ];
   const directories = ['assets', 'vendor'];

@@ -300,6 +300,7 @@
         if (typeof state !== 'undefined' && state.settingsOpen) return true;
         if (typeof jumpOpen === 'function' && jumpOpen()) return true;
         if (typeof linkDialogOpen === 'function' && linkDialogOpen()) return true;
+        if (window.PlainRichFormat?.menuOpen()) return true;
         if (typeof outlineDrawerOpen !== 'undefined' && outlineDrawerOpen) return true;
         return Array.from(document.querySelectorAll(DIALOGS)).some(dialogVisible);
     }

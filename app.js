@@ -157,6 +157,14 @@ const elements = {
     replaceUndo: document.getElementById('replaceUndo'),
     linkDialog: document.getElementById('linkDialog'),
     linkInput: document.getElementById('linkInput'),
+    linkTextField: document.getElementById('linkTextField'),
+    linkTextInput: document.getElementById('linkTextInput'),
+    linkRemove: document.getElementById('linkRemove'),
+    linkInsert: document.getElementById('linkInsert'),
+    blockStyleButton: document.getElementById('blockStyleButton'),
+    blockStyleMenu: document.getElementById('blockStyleMenu'),
+    moreFormatButton: document.getElementById('moreFormatButton'),
+    moreFormatMenu: document.getElementById('moreFormatMenu'),
     linkError: document.getElementById('linkError'),
     linkCancel: document.getElementById('linkCancel'),
     jumpButton: document.getElementById('jumpButton'),
@@ -356,7 +364,9 @@ function sanitizeHtml(html, { preserveStyles = false } = {}) {
 function createTurndownService() {
     if (typeof TurndownService === 'undefined') return null;
     const fencedPreReplacement = (node, options) => {
-        const code = node.textContent.replace(/\n$/, '');
+        // The Markdown parser drops one empty last line each time it reads a code block, so an
+        // edit that kept them would never match its own saved source.
+        const code = node.textContent.replace(/\n+$/, '');
         const language = safeCodeLanguage(node.querySelector('code')).replace(/^language-/i, '');
         const longest = Math.max(0, ...(code.match(/`+/g) || []).map((run) => run.length));
         const fence = '`'.repeat(Math.max(3, longest + 1));
@@ -456,9 +466,58 @@ function markdownToHtml(markdown) {
     }
 }
 
+const isBlankText = (node) => node?.nodeType === Node.TEXT_NODE && !/[^ \t\r\n]/.test(node.data);
+
+function lastContentNode(block) {
+    let node = block.lastChild;
+    while (isBlankText(node)) node = node.previousSibling;
+    return node;
+}
+
+// While a person types, the browser keeps a <br> in each empty line so the caret has a place
+// to sit. An empty line, list item or task is not content yet, so it must not reach the
+// Markdown, or the source check below would reject the edit.
+function dropEditingFillers(root) {
+    root.querySelectorAll('pre br').forEach((br) => {
+        const rest = document.createRange();
+        rest.setStartAfter(br);
+        rest.setEndAfter(br.closest('pre').lastChild);
+        if (rest.toString()) br.replaceWith('\n');
+        else br.remove();
+    });
+    // Making a list out of a heading leaves the list inside the heading.
+    root.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((heading) => {
+        if (heading.querySelector('ul, ol')) heading.replaceWith(...heading.childNodes);
+    });
+    [root, ...root.querySelectorAll('p, div, li, blockquote, h1, h2, h3, h4, h5, h6, td, th')].forEach((block) => {
+        for (let last = lastContentNode(block); last?.nodeName === 'BR'; last = lastContentNode(block)) last.remove();
+    });
+    root.querySelectorAll('br + p, br + div, br + ul, br + ol, br + pre, br + blockquote, br + table, br + hr').forEach((block) => {
+        if (block.previousSibling.nodeName === 'BR') block.previousSibling.remove();
+    });
+    // Next to formatted text, browsers type a space as a non-breaking one. Save the plain space.
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const isInline = (node) => node?.nodeType === Node.ELEMENT_NODE && /^(A|B|CODE|DEL|EM|I|S|SPAN|STRIKE|STRONG|U)$/.test(node.nodeName);
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const before = isInline(node.previousSibling) ? node.previousSibling.textContent : '';
+        const after = isInline(node.nextSibling) ? node.nextSibling.textContent : '';
+        if (/\S$/.test(before) && (/^\u00a0\S/.test(node.data) || (node.data === '\u00a0' && /^\S/.test(after)))) node.data = ` ${node.data.slice(1)}`;
+        if (/^\S/.test(after) && /\S\u00a0$/.test(node.data)) node.data = `${node.data.slice(0, -1)} `;
+    }
+    Array.from(root.querySelectorAll('li, blockquote p, blockquote div, li p, li div')).reverse().forEach((block) => {
+        if (/\S/.test(block.textContent) || block.querySelector('img, hr, pre, table, li')) return;
+        block.remove();
+    });
+    root.querySelectorAll('ul, ol, blockquote').forEach((block) => {
+        if (!block.textContent.trim() && !block.querySelector('img, hr, pre, table, li')) block.remove();
+    });
+}
+
 function richHtmlToMarkdown(root = elements.richEditor) {
     if (!turndownService) return root.innerText || root.textContent || '';
     const source = root.cloneNode(true);
+    dropEditingFillers(source);
     // Highlight.js may auto-detect and add a language class to unlabelled
     // code. Serialization must read the language declared by the source.
     source.querySelectorAll('pre code[data-asterism-code-language]').forEach((code) => {
@@ -637,8 +696,21 @@ function captureSourcePreservation({ reuse = false } = {}) {
     sourceOnlyCacheText = null;
 }
 
+// The converter puts line breaks between block elements. They are invisible, but Chrome's
+// editing commands treat them as lines and leave a stray <br> behind.
+function dropBlockWhitespace(root) {
+    const isEdge = (node) => !node || (node.nodeType === Node.ELEMENT_NODE &&
+        /^(BLOCKQUOTE|DIV|H[1-6]|HR|LI|OL|P|PRE|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/.test(node.nodeName));
+    [root, ...root.querySelectorAll('blockquote, ul, ol, li, table, thead, tbody, tr')].forEach((parent) => {
+        Array.from(parent.childNodes).forEach((node) => {
+            if (isBlankText(node) && isEdge(node.previousSibling) && isEdge(node.nextSibling)) node.remove();
+        });
+    });
+}
+
 function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
+    dropBlockWhitespace(elements.richEditor);
     captureSourcePreservation({ reuse });
     enableRichTasks();
     hydrateLocalImages(elements.richEditor);
@@ -826,8 +898,27 @@ function setActionEnabled(button, enabled) {
     else button.setAttribute('aria-disabled', 'true');
 }
 
+// innerText only separates blocks while the editor is on screen. In Markdown mode it is hidden.
+function documentText() {
+    const root = elements.richEditor;
+    if (root.getClientRects().length) return root.innerText || '';
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let text = '';
+    let block = null;
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.nodeName === 'BR') text += '\n';
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const parent = node.parentElement.closest('p, div, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote');
+        if (block && parent !== block) text += '\n';
+        text += node.data;
+        block = parent;
+    }
+    return text;
+}
+
 function updateStats() {
-    const text = elements.richEditor.innerText || '';
+    const text = documentText();
     const words = (text.trim().match(/\S+/g) || []).length;
     const characters = text.replace(/\n/g, '').length;
     elements.documentStats.textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} · ${characters.toLocaleString()} ${characters === 1 ? 'character' : 'characters'}`;
@@ -980,7 +1071,7 @@ function cancelUndoOnEdit() {
     renderClearState();
 }
 
-function syncFromRich({ flash = false, replacing = false } = {}) {
+function syncFromRich({ flash = false, replacing = false, keepEmpty = false } = {}) {
     if (!replacing && !state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         renderRichFromMarkdown();
         showSourceGuard('warning', { focus: true });
@@ -994,7 +1085,7 @@ function syncFromRich({ flash = false, replacing = false } = {}) {
     cancelUndoOnEdit();
     clearReplacementUndo();
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
-    if (!elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table')) {
+    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table')) {
         elements.richEditor.innerHTML = '';
     }
     const previousMarkdown = state.markdown;
@@ -2735,18 +2826,8 @@ function insertPlainClipboard(event) {
     if (state.markdown !== next) syncFromMarkdown();
 }
 
-const FORMAT_STATE_COMMANDS = ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList'];
 function renderFormatState() {
-    const selection = window.getSelection();
-    const inEditor = selection?.rangeCount && elements.richEditor.contains(selection.anchorNode);
-    document.querySelectorAll('.format-tool').forEach((button) => {
-        const command = button.dataset.command;
-        let active = false;
-        if (inEditor && FORMAT_STATE_COMMANDS.includes(command)) {
-            try { active = document.queryCommandState(command); } catch { active = false; }
-        }
-        button.classList.toggle('is-active', Boolean(active));
-    });
+    window.PlainRichFormat?.render();
 }
 
 function cycleTheme() {
@@ -2766,7 +2847,7 @@ function cycleTheme() {
 
 const TOOLBAR_COMMAND_IDS = {
     bold: 'bold', italic: 'italic', underline: 'underline', strikeThrough: 'strike', code: 'code',
-    quote: 'blockquote', insertUnorderedList: 'bulletList', insertOrderedList: 'orderedList', insertHorizontalRule: 'rule'
+    quote: 'blockquote', link: 'link', taskList: 'taskList', insertUnorderedList: 'bulletList', insertOrderedList: 'orderedList', insertHorizontalRule: 'rule'
 };
 const RICH_EXEC = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough', bulletList: 'insertUnorderedList', orderedList: 'insertOrderedList', rule: 'insertHorizontalRule', indent: 'indent', outdent: 'outdent' };
 let tabReleased = false;
@@ -2867,7 +2948,7 @@ function richSelectionRange() {
     return selection.getRangeAt(0).cloneRange();
 }
 
-const linkDialogState = { range: null, revision: 0, opener: null };
+const linkDialogState = { range: null, link: null, revision: 0, opener: null };
 
 function linkDialogOpen() {
     return !elements.linkDialog.hidden;
@@ -2880,6 +2961,7 @@ function closeLinkDialog({ restore = true } = {}) {
     elements.linkError.hidden = true;
     elements.linkError.textContent = '';
     linkDialogState.range = null;
+    linkDialogState.link = null;
     linkDialogState.opener = null;
     if (restore) {
         if (opener && document.contains(opener) && opener !== document.body) opener.focus({ preventScroll: true });
@@ -2887,115 +2969,92 @@ function closeLinkDialog({ restore = true } = {}) {
     }
 }
 
-function openLinkDialog(range) {
+// With text selected, or the caret in a link, only the address is needed. Otherwise ask for both.
+function openLinkDialog(range, link = null) {
+    const adding = !link && range.collapsed;
     linkDialogState.range = range.cloneRange();
+    linkDialogState.link = link;
     linkDialogState.revision = state.documentRevision;
     linkDialogState.opener = document.activeElement;
-    const anchor = range.commonAncestorContainer;
-    const link = (anchor.nodeType === 1 ? anchor : anchor.parentElement)?.closest('a[href]');
-    elements.linkInput.value = link && elements.richEditor.contains(link) ? link.getAttribute('href') || '' : '';
+    elements.linkInput.value = link?.getAttribute('href') || '';
+    elements.linkTextInput.value = '';
+    elements.linkTextField.hidden = !adding;
+    elements.linkRemove.hidden = !link;
+    elements.linkInsert.textContent = link ? 'Save' : 'Add link';
     elements.linkError.hidden = true;
     elements.linkError.textContent = '';
-    const rect = range.getBoundingClientRect();
+    let rect = (link || range).getBoundingClientRect();
+    if (!rect.width && !rect.height) {
+        const node = range.startContainer;
+        rect = (node.nodeType === 1 ? node : node.parentElement).getBoundingClientRect();
+    }
     const dialog = elements.linkDialog;
     dialog.hidden = false;
     const width = dialog.offsetWidth || 340;
     const height = dialog.offsetHeight || 120;
     const left = Math.max(12, Math.min(rect.left || 12, window.innerWidth - width - 12));
-    let top = (rect.bottom || 60) + 8;
+    let top = Math.min(rect.bottom || 60, (rect.top || 60) + 60) + 8;
     if (top + height > window.innerHeight - 12) top = Math.max(12, (rect.top || 60) - height - 8);
     dialog.style.left = `${left}px`;
     dialog.style.top = `${top}px`;
-    elements.linkInput.focus();
-    elements.linkInput.select();
+    const first = adding ? elements.linkTextInput : elements.linkInput;
+    first.focus();
+    first.select();
+}
+
+// People type "example.com" and "me@example.com". Without a scheme those would become links to
+// a file next to the document. Names such as notes.md are left alone.
+function completeLinkAddress(value) {
+    const address = String(value || '').trim();
+    if (/^[^\s@/:?#]+@[^\s@/:?#]+\.[a-z]{2,}$/i.test(address)) return `mailto:${address}`;
+    const host = address.match(/^((?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[/?#]|$)/i)?.[1];
+    if (!host || /\.(md|markdown|mdown|txt|html?|pdf|png|jpe?g|gif|webp|svg|csv|json|docx?)$/i.test(host)) return address;
+    return `https://${address}`;
+}
+
+// Puts the saved selection back, or explains why it can't.
+function takeLinkSelection() {
+    const { range, link } = linkDialogState;
+    const valid = range && linkDialogState.revision === state.documentRevision && range.startContainer.isConnected &&
+        range.endContainer.isConnected && elements.richEditor.contains(range.commonAncestorContainer) && (!link || link.isConnected);
+    closeLinkDialog({ restore: false });
+    if (!valid) {
+        announce('The text changed. Try adding the link again');
+        return null;
+    }
+    if (blockRichMutation()) return null;
+    elements.richEditor.focus();
+    const selection = window.getSelection();
+    if (link) range.selectNodeContents(link);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return range;
 }
 
 function submitLinkDialog() {
-    const range = linkDialogState.range;
-    const href = safeUrl(elements.linkInput.value);
+    const href = safeUrl(completeLinkAddress(elements.linkInput.value));
     if (!href) {
         elements.linkError.textContent = elements.linkInput.value.trim() ? 'That link address is not allowed' : 'Enter a link address';
         elements.linkError.hidden = false;
         elements.linkInput.focus();
         return;
     }
-    const valid = range && linkDialogState.revision === state.documentRevision && range.startContainer.isConnected &&
-        range.endContainer.isConnected && !range.collapsed && elements.richEditor.contains(range.commonAncestorContainer);
-    if (!valid) {
-        closeLinkDialog({ restore: false });
-        announce('Selection changed · select the text again to add a link');
-        return;
-    }
-    if (blockRichMutation()) {
-        closeLinkDialog({ restore: false });
-        return;
-    }
-    closeLinkDialog({ restore: false });
-    elements.richEditor.focus();
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.execCommand('createLink', false, href);
+    const text = elements.linkTextInput.value.trim() || elements.linkInput.value.trim();
+    const range = takeLinkSelection();
+    if (!range) return;
+    if (range.collapsed) document.execCommand('insertHTML', false, `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`);
+    else document.execCommand('createLink', false, href);
+    window.getSelection().collapseToEnd();
     syncFromRich();
     renderFormatState();
 }
 
-function richTaskItems(range) {
-    const within = (node) => (node.nodeType === 1 ? node : node.parentElement);
-    const candidates = Array.from(elements.richEditor.querySelectorAll('li')).filter((li) => range.intersectsNode(li));
-    const start = within(range.startContainer)?.closest('li');
-    if (range.collapsed) return start && elements.richEditor.contains(start) ? [start] : [];
-    return candidates.filter((li) => !candidates.some((other) => other !== li && li.contains(other)));
-}
-
-function toggleRichTaskList() {
-    const range = richSelectionRange();
-    if (!range) {
-        announce('Place the cursor in the text first');
-        return false;
-    }
-    elements.richEditor.focus();
-    const selection = window.getSelection();
-    let items = richTaskItems(range);
-    if (!items.length) {
-        document.execCommand('insertUnorderedList');
-        const after = richSelectionRange();
-        items = after ? richTaskItems(after) : [];
-        if (!items.length) {
-            announce('Could not make a list here · switch to Markdown');
-            syncFromRich();
-            return false;
-        }
-    }
-    const saved = richSelectionRange();
-    const boxOf = (li) => Array.from(li.children).find((child) => child.matches('input[type="checkbox"]'));
-    const removing = items.every(boxOf);
-    items.forEach((li) => {
-        const box = boxOf(li);
-        const target = document.createRange();
-        selection.removeAllRanges();
-        if (removing) {
-            target.setStartBefore(box);
-            const next = box.nextSibling;
-            if (next?.nodeType === 3 && /^[  ]/.test(next.data)) target.setEnd(next, 1);
-            else target.setEndAfter(box);
-            selection.addRange(target);
-            document.execCommand('delete');
-        } else if (!box) {
-            target.setStart(li, 0);
-            target.collapse(true);
-            selection.addRange(target);
-            document.execCommand('insertHTML', false, '<input type="checkbox">&nbsp;');
-        }
-    });
-    if (saved?.startContainer.isConnected && saved.endContainer.isConnected) {
-        selection.removeAllRanges();
-        selection.addRange(saved);
-    }
+function removeLink() {
+    if (!takeLinkSelection()) return;
+    document.execCommand('unlink');
+    window.getSelection().collapseToEnd();
     syncFromRich();
-    enableRichTasks();
     renderFormatState();
-    return true;
 }
 
 // True when `offset` sits inside a fenced code block (including its opening and closing lines).
@@ -3023,39 +3082,7 @@ function insideFencedCode(text, offset) {
 }
 
 function runRichCommand(id) {
-    if (blockRichMutation()) return false;
-    if (id === 'link') {
-        const range = richSelectionRange();
-        if (!range || range.collapsed) {
-            announce('Select text to add a link');
-            return false;
-        }
-        openLinkDialog(range);
-        return true;
-    }
-    if (id === 'taskList') return toggleRichTaskList();
-    elements.richEditor.focus();
-    const selected = window.getSelection()?.toString() || '';
-    if (id === 'code') {
-        document.execCommand('insertHTML', false, `<code>${escapeHtml(selected || 'code')}</code>`);
-    } else if (id === 'fencedCode') {
-        document.execCommand('insertHTML', false, `<pre><code>${escapeHtml(selected || 'code')}</code></pre>`);
-    } else if (id === 'blockquote') {
-        document.execCommand('formatBlock', false, 'blockquote');
-    } else if (/^h[1-6]$/.test(id)) {
-        let current = '';
-        try { current = String(document.queryCommandValue('formatBlock')).toLowerCase().replace(/[<>]/g, ''); } catch { current = ''; }
-        document.execCommand('formatBlock', false, current === id ? 'p' : id);
-    } else if (id === 'paragraph') {
-        document.execCommand('formatBlock', false, 'p');
-    } else if (RICH_EXEC[id]) {
-        document.execCommand(RICH_EXEC[id], false, null);
-    } else {
-        return false;
-    }
-    syncFromRich();
-    renderFormatState();
-    return true;
+    return window.PlainRichFormat ? window.PlainRichFormat.run(id) : false;
 }
 
 function runEditorCommand(id, { pane } = {}) {
@@ -3736,7 +3763,7 @@ function handleGlobalKeydown(event) {
     }
     if (linkDialogOpen()) {
         if (event.key === 'Tab') {
-            const focusable = Array.from(elements.linkDialog.querySelectorAll('input, button'));
+            const focusable = Array.from(elements.linkDialog.querySelectorAll('input, button')).filter((node) => node.getClientRects().length);
             const index = focusable.indexOf(document.activeElement);
             const next = focusable[(index + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length];
             event.preventDefault();
@@ -3917,6 +3944,8 @@ function bindEvents() {
     elements.richEditor.addEventListener('beforeinput', (event) => blockRichMutation(event));
     elements.richEditor.addEventListener('input', (event) => {
         if (event.target?.matches?.('input[type="checkbox"]')) return;
+        // A command made of several edits is saved once, when it finishes.
+        if (window.PlainRichFormat?.running()) return;
         if (blockRichMutation()) {
             renderRichFromMarkdown();
             return;
@@ -3992,7 +4021,8 @@ function bindEvents() {
         }
     });
 
-    document.querySelectorAll('.format-tool').forEach((button) => {
+    elements.linkRemove.addEventListener('click', removeLink);
+    document.querySelectorAll('.format-tool[data-command]').forEach((button) => {
         button.addEventListener('mousedown', (event) => event.preventDefault());
         button.addEventListener('click', () => runFormattingCommand(button.dataset.command));
     });
@@ -4143,4 +4173,5 @@ initialize();
 window.PlainAppearance?.init?.();
 window.PlainNavigation?.init?.();
 window.PlainReadingEdit?.init?.();
+window.PlainRichFormat?.init?.();
 window.PlainRecent?.init?.();

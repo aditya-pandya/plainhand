@@ -70,6 +70,7 @@ A future signed release with an opt-in updater is described in [docs/native-rele
 
 - Open Markdown, text, and HTML files in Read view
 - Switch between rich text and Markdown in place while editing, with Cmd+Shift+E (Ctrl+Shift+E)
+- Format in rich text from the toolbar: paragraph or heading 1 to 6, bold, italic, links, quotes, bulleted, numbered and task lists, with underline, strikethrough, code blocks and dividers under More formatting
 - Find in Read and Edit, with next/previous matches and Markdown replace
 - Use one text-size setting across reading and editing
 - Choose from six light themes (Default, Paper, Sage, Blueprint, Saffron, Iris) and six dark schemes (Midnight in navy/mint, Onyx in black/gold, Ember in charcoal/copper, Evergreen in forest green/pale lime, Amethyst in blackened violet/electric lavender, Graphite in cool charcoal/icy cyan). Preview a theme by hovering or keyboard focus. Auto uses your saved light or dark theme
@@ -130,6 +131,7 @@ The app can open normal external links only when you explicitly click them. It d
 - [index.html](./index.html) - app structure
 - [styles.css](./styles.css) - styling and themes
 - [app.js](./app.js) - editor and conversion logic
+- [rich-format.js](./rich-format.js) - formatting menus and commands in rich text
 - [electron/main.js](./electron/main.js) - macOS desktop shell
 - [electron/preload.js](./electron/preload.js) - desktop bridge
 - [scripts/after-pack.js](./scripts/after-pack.js) - macOS package metadata cleanup
