@@ -97,11 +97,18 @@ async function main() {
     await open('[`a\\@b`](u) http://a.b/x,END [B](z)');
     await press('Delete', 46);
     assert.match(await js('state.markdown'), /^\[`a\\@b`\]\(u\) .*\[B\]\(z\)$/, 'code in a link next to the edit');
-    // Code in a table can't show a backslash before a bar, so that one is refused.
+    // Between backticks, a table can't show a backslash before a bar.
     await open('| END |\n| --- |\n| `\\|` |');
     await js(`getSelection().collapse(elements.richEditor.querySelector('code').firstChild, 0)`);
     await type('\\');
-    assert.equal(await js('state.sourceGuardMode'), 'warning');
+    const code = await reopen();
+    assert.deepEqual([code.guard, code.reopened], ['', code.typed]);
+    assert.ok(code.typed.includes('CODE  \\|'));
+    await open('| END |\n| --- |\n| \\|`a\\\\\\|b` |');
+    await js(`getSelection().collapse(elements.richEditor.querySelector('td').firstChild, 1)`);
+    await type('-');
+    const beside = await reopen();
+    assert.deepEqual([beside.guard, beside.reopened], ['', beside.typed], beside.markdown);
     for (const link of ['[http://a.b/END](http://a.b/END)', '[http://a.b/END](c)']) {
       await open(link);
       await js(`openLinkDialog(richSelectionRange(), elements.richEditor.querySelector('a')); removeLink(); 0`);
@@ -112,7 +119,9 @@ async function main() {
     for (const [html, wanted] of [
       ['<p><a href="http://c.d">http://a.b/x](e)</a></p>', ['http://a.b/x](e)', 'A http://c.d http://a.b/x](e)']],
       ['<table><tr><th>A</th><th>B</th></tr><tr><td>|-</td><td>x</td></tr></table>', ['A\tB\n|-\tx', 'TH  A', 'TH  B', 'TD  |-', 'TD  x']],
-      ['<p>~~~abc~~</p>', ['~~~abc~~']]
+      ['<table><tr><th>A</th><th>B</th></tr><tr><td><code>a\\|b*c*</code></td><td>KEEP</td></tr></table>', ['A\tB\na\\|b*c*\tKEEP', 'TH  A', 'TH  B', 'TD  a\\|b*c*', 'CODE  a\\|b*c*', 'TD  KEEP']],
+      ['<p>~~~abc~~</p>', ['~~~abc~~']],
+      ['<p>x~~~a~~~~</p>', ['x~~~a~~~~']]
     ]) {
       await js(`setDocumentFromHtml(${JSON.stringify(html)}, 'page.html'); 0`);
       assert.deepEqual((await reopen()).reopened, wanted);

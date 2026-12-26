@@ -407,7 +407,7 @@ function escapeTypedText(text, escape, isGfm) {
         .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2');
     if (!isGfm) return result;
     const opening = text.search(/~[^\s~]/);
-    if (opening >= 0 && /[^\s~]~/.test(text.slice(opening + 1))) result = escapeEach(result, '~');
+    if (opening >= 0 && /[^\s~]~~?(?!~)/.test(text.slice(opening + 1))) result = escapeEach(result, '~');
     return result
         .replace(/^(?=[^-]*-)[|:][|: -]*$/, '\\$&')
         .replace(/(https?|ftp)(?=:\/\/[a-z0-9-])/gi, '$1\\')
@@ -448,11 +448,12 @@ function createTurndownService() {
         service.use(turndownPluginGfm.gfm);
         service.addRule('paperTableCell', {
             filter: ['th', 'td'],
-            replacement(content, node) {
-                // Code in a table can't show a backslash before a bar. Leave that to the check that refuses it.
-                const isLost = Array.from(node.querySelectorAll('code')).some((code) => code.textContent.includes('\\|'));
-                return `${node.previousSibling ? ' ' : '| '}${isLost ? content.replace(/\|/g, '\\|') : escapeEach(content, '|')} |`;
-            }
+            replacement: (content, node) => `${node.previousSibling ? ' ' : '| '}${escapeEach(content, '|')} |`
+        });
+        // Between backticks, a table has no way to write a backslash before a bar.
+        service.addRule('paperTableCode', {
+            filter: (node) => node.nodeName === 'CODE' && node.textContent.includes('\\|') && Boolean(node.closest('th, td')),
+            replacement: (content, node) => `<code>${node.textContent.replace(/[^\p{L}\p{N} ]/gu, (character) => `&#${character.codePointAt(0)};`)}</code>`
         });
     }
 
