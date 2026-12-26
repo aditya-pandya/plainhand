@@ -932,17 +932,27 @@ kbd {
 }
 
 .pane-info {
+    position: relative;
     display: inline-grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    flex: none;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: var(--text-faint);
+    color: var(--text-secondary);
     cursor: pointer;
-    font-size: 13px;
+}
+
+/* A finger gets a taller and wider target. It stops short of the button on the left. */
+@media (hover: none), (pointer: coarse) {
+    .pane-info::after {
+        content: "";
+        position: absolute;
+        inset: -10px -10px -10px -4px;
+    }
 }
 
 .pane-info:hover,
@@ -1277,6 +1287,11 @@ kbd {
     text-align: center;
 }
 
+/* Touch screens have no keys to press. recent-ui.css does the same for the recent file. */
+@media (hover: none), (pointer: coarse) {
+    .empty-key kbd { display: none; }
+}
+
 .empty-hint {
     margin: 18px 0 0;
     color: var(--text-tertiary);
@@ -1355,7 +1370,12 @@ kbd {
 .reader.is-width-full { max-width: none; }
 .reader .empty-reader { color: var(--text-tertiary); }
 
-/* Status bar */
+/* Anchor transient feedback to the whole footer, including wrapped warnings. */
+.status-area {
+    position: relative;
+    flex: none;
+    min-width: 0;
+}
 
 .statusbar {
     display: flex;
@@ -1369,6 +1389,8 @@ kbd {
     font-weight: 500;
     white-space: nowrap;
 }
+
+#compactName { display: none; }
 
 .document-stats {
     font-variant-numeric: tabular-nums;
@@ -1447,7 +1469,10 @@ kbd {
 
 .toast {
     position: absolute;
-    bottom: 48px;
+    bottom: calc(100% + 16px);
+    width: max-content;
+    max-width: calc(100% - 32px);
+    overflow-wrap: anywhere;
     left: 50%;
     z-index: 50;
     padding: 9px 16px 9px 14px;
@@ -2232,13 +2257,17 @@ kbd {
         display: none;
     }
 
-    /* Only a warning (storage failure, file conflict) earns space here: a full-width wrapped line above the
-       stats and actions, which stay on the row below. */
-    .status-hint:not([data-state="warning"]) {
-        display: none;
+    .shortcut-list {
+        grid-template-columns: 1fr;
     }
+}
 
-    .status-hint[data-state="warning"] {
+/* The wordmark gives way before the switch and controls can collide. */
+@media (max-width: 719px) {
+    /* Keep actionable save states in view without competing with the text. */
+    .status-hint[data-state="saved"] { display: none; }
+
+    .status-hint:is([data-state="warning"], [data-state="unsaved"], [data-state="off"]) {
         flex: 1 0 100%;
         order: -1;
         min-width: 0;
@@ -2248,9 +2277,19 @@ kbd {
         text-align: left;
         text-overflow: clip;
         white-space: normal;
-        color: var(--danger);
+        color: var(--text-secondary);
         font-size: 12px;
         line-height: 1.35;
+    }
+
+    .status-hint[data-state="warning"] { color: var(--danger); }
+    .statusbar:has(#compactName:not([hidden])) .document-stats { display: none; }
+    #compactName:not([hidden]) {
+        display: block;
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .statusbar {
@@ -2262,13 +2301,7 @@ kbd {
         row-gap: 0;
     }
 
-    .shortcut-list {
-        grid-template-columns: 1fr;
-    }
-}
 
-/* The wordmark gives way before the switch and controls can collide. */
-@media (max-width: 719px) {
     .wordmark,
     .doc-name {
         display: none;

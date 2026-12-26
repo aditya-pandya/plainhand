@@ -102,6 +102,10 @@ async function main() {
     if (!await exists(path.join(siteDirectory, relativePath))) errors.push(`Missing required output: ${relativePath}`);
   }
 
+  const appHtml = await fs.readFile(path.join(siteDirectory, 'app', 'index.html'), 'utf8').catch(() => '');
+  if (!appHtml.includes('<span id="appVersion">Plainhand Web ' + require('../package.json').version + '</span>')) {
+    errors.push('Settings must display the version of this web build.');
+  }
   const siteHtml = await fs.readFile(path.join(siteDirectory, 'index.html'), 'utf8').catch(() => '');
   if (!/<link\b[^>]*rel=["']canonical["'][^>]*href=["']https:\/\/plainhand\.adityapandya\.com\/?["']/i.test(siteHtml)
       && !/<link\b[^>]*href=["']https:\/\/plainhand\.adityapandya\.com\/?["'][^>]*rel=["']canonical["']/i.test(siteHtml)) {

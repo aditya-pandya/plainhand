@@ -25,7 +25,7 @@
 <header class="bar" id="bar" aria-label="Plainhand">
   <a class="bar-brand" href="#main" aria-label="Back to top"><svg class="bar-mark" aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</a>
   <nav aria-label="Sections">
-    <a href="#sync">Sync</a><a href="#index">Features</a><a href="#themes">Themes</a><a href="#local">Local</a>
+    <a href="#sync">Demo</a><a href="#index">Shortcuts</a><a href="#themes">Themes</a><a href="#local">Local</a>
   </nav>
   <a class="bar-go" href="https://plainhand.adityapandya.com/app/">Open app<svg class="arr" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h11M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a>
 </header>
@@ -43,6 +43,7 @@
     <nav aria-label="Primary">
       <a class="go" href="https://plainhand.adityapandya.com/app/">Open app<svg class="arr" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 8h11M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a>
       <a class="line" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.2/Plainhand-1.6.0-preview.2-arm64.zip">Download<span class="more-label"> for Mac</span></a>
+      <a class="line line-m" href="#mac-preview">Mac preview</a>
       <a class="plain" href="https://github.com/aditya-pandya/plainhand">GitHub</a>
     </nav>
   </header>
@@ -54,10 +55,6 @@
       <article class="static" id="static" aria-label="Plainhand, as a page">
         <h2>Plainhand</h2>
         <p>A <strong>local</strong> Markdown reader and editor for the browser and Apple Silicon Macs. Switch between rich text and <em>source</em>.</p>
-        <h3>Shortcuts</h3>
-        <table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
-          <tr><td>Cmd F</td><td>Find</td></tr><tr><td>Cmd S</td><td>Save</td></tr><tr><td>Cmd E</td><td>Read / Edit</td></tr>
-        </tbody></table>
         <h3>Read &amp; revise</h3>
         <p>Open a file in Reader. Choose Edit to revise it in rich text or Markdown.</p>
         <p>Files open and save on your machine. Nothing is uploaded.</p>
@@ -89,36 +86,36 @@
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
     <h2 id="sync-title">Formatted text and Markdown, <em>one source.</em></h2>
-    <p class="sec-lede">This demo sets Markdown beside its page to compare them. In the app, Edit shows one view at a time and switches between rich text and Markdown in place.</p>
+    <p class="sec-lede"><span class="needs-js">Change the Markdown, then choose Reader to see the page. </span>In the app, Edit also has a rich text view of the same file.</p>
   </div>
-  <div class="window" id="demo" role="group" aria-label="Live demo: Markdown on the left, the formatted page on the right">
+  <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
       <span class="win-file" aria-hidden="true">field-notes.md</span>
       <span class="win-brand"><svg aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</span>
       <span class="win-switch" role="group" aria-label="View">
         <button type="button" class="on" id="demoEdit" aria-pressed="true">Edit</button>
-        <button type="button" id="demoRead" aria-pressed="false">Read</button>
+        <button type="button" id="demoRead" aria-pressed="false">Reader</button>
       </span>
-      <span class="win-words" id="demoCount" aria-hidden="true">31 words</span>
+      <span class="win-words" id="demoCount" aria-hidden="true">21 words</span>
     </div>
     <div class="win-body" id="demoBody">
-      <div class="win-pane win-src">
+      <div class="win-pane win-src" id="demoSrcPane">
         <label class="win-label" for="demoSrc">Markdown</label>
         <textarea id="demoSrc" spellcheck="false" maxlength="2400" aria-describedby="demoNote"># Field notes
 
-Markdown on the left, a **page** on the right.
+Read your notes as a **page**.
 
 - Headings, lists and tables
 - *Italic*, `code` and [links](#sync)
 
 > Files stay on your machine.</textarea>
-        <p class="sr" id="demoNote">Editing here re-renders the page beside it. Text stays in this tab.</p>
+        <p class="sr" id="demoNote">Choose Reader to see your changes. Text stays in this tab.</p>
       </div>
-      <div class="win-pane win-page">
+      <div class="win-pane win-page" id="demoPage" hidden>
         <span class="win-label" aria-hidden="true">Page</span>
-        <article class="win-out" id="demoOut" aria-label="Formatted page">
+        <article class="win-out" id="demoOut" tabindex="0" aria-label="Formatted page">
           <h1>Field notes</h1>
-          <p>Markdown on the left, a <strong>page</strong> on the right.</p>
+          <p>Read your notes as a <strong>page</strong>.</p>
           <ul><li>Headings, lists and tables</li><li><em>Italic</em>, <code>code</code> and <a href="#sync">links</a></li></ul>
           <blockquote><p>Files stay on your machine.</p></blockquote>
         </article>
@@ -129,10 +126,10 @@ Markdown on the left, a **page** on the right.
 
 <section class="sec index quiet" id="index" aria-labelledby="index-title">
   <div class="sec-head">
-    <h2 id="index-title">Built for reading first. <span>Open a document to read it, switch to Edit when you want to change it. Try the shortcuts on this page.</span></h2>
+    <h2 id="index-title">Keyboard shortcuts in Plainhand. <span>Open a document in Reader. Switch to Edit to make changes.</span></h2>
   </div>
-  <ol class="verbs">
-    <li data-keys="mod+e"><span class="verb">Read</span><span class="verb-copy">Markdown, text and HTML open as a formatted page. Double-click a passage to edit it, and press Esc to return.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
+  <ol class="verbs" aria-label="Keyboard shortcuts in Plainhand">
+    <li data-keys="mod+e"><span class="verb">Reader</span><span class="verb-copy">Markdown, text and HTML open as a formatted page. Double-click a passage to edit it, and press Esc to return.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
     <li data-keys="mod+shift+e"><span class="verb">Edit</span><span class="verb-copy">Switch between rich text and Markdown without leaving the document.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>E</kbd></span></li>
     <li data-keys="mod+f"><span class="verb">Find</span><span class="verb-copy">In either view, with next, previous and replace in Markdown.</span><span class="caps"><kbd>⌘</kbd><kbd>F</kbd></span></li>
     <li data-keys="mod+shift+o"><span class="verb">Jump</span><span class="verb-copy">To any heading from a searchable list.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>O</kbd></span></li>
@@ -147,19 +144,19 @@ Markdown on the left, a **page** on the right.
   </div>
   <div class="swatches" role="group" aria-label="Preview a theme on this page">
     <p class="sw-group">Light</p>
-    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Default</span></button>
-    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Paper</span></button>
-    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Sage</span></button>
-    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Blueprint</span></button>
-    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Saffron</span></button>
-    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Iris</span></button>
+    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Default</span></button>
+    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Paper</span></button>
+    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Sage</span></button>
+    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Blueprint</span></button>
+    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Saffron</span></button>
+    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Iris</span></button>
     <p class="sw-group">Dark</p>
-    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Midnight</span></button>
-    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Onyx</span></button>
-    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Ember</span></button>
-    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Evergreen</span></button>
-    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Amethyst</span></button>
-    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Markdown on the left, a page on the right.</span><u>Open the file</u></span><span class="sw-name">Graphite</span></button>
+    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Midnight</span></button>
+    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Onyx</span></button>
+    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Ember</span></button>
+    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Evergreen</span></button>
+    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Amethyst</span></button>
+    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Graphite</span></button>
   </div>
   <p class="sw-reset js-only"><button type="button" id="themeReset" hidden>Back to the site colours</button></p>
 </section>
@@ -175,7 +172,7 @@ Markdown on the left, a **page** on the right.
   <div class="limits">
     <h3>Limits, plainly</h3>
     <p>Images in a document can still load from the web. Converting pasted rich text is best effort, and complex layouts may not survive.</p>
-    <p>The Mac preview is Apple Silicon only. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.2/README.md">the README explains how to open it.</a></p>
+    <p id="mac-preview">The Mac preview is Apple Silicon only. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.2/README.md">the README explains how to open it.</a></p>
   </div>
 </section>
 

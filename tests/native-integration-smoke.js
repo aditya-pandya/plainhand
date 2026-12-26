@@ -42,6 +42,8 @@ async function run() {
     assert.fail(message);
   }
   const bridge = (method, ...args) => invoke(`window.desktopBridge.${method}(...${JSON.stringify(args)})`);
+  assert.equal(await invoke('document.getElementById("appVersion").textContent'),
+    'Plainhand ' + require('../package.json').version, 'Settings version comes from the packaged app');
   console.log('Native renderer ready');
   const opened = await bridge('openFile');
   console.log('Native open completed');
