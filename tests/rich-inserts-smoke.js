@@ -126,9 +126,11 @@ async function main() {
     await js(`runEditorCommand('link'); elements.linkTextInput.value = 'L'; elements.linkInput.value = 'http://a.b'; submitLinkDialog(); 0`);
     assert.equal(await markdown(), '> aEND[L](http://a.b)');
     // Brackets that someone wrote around an address stay.
-    await open('END [http://a.b/c_d](http://a.b/c_d) two');
-    await js('getSelection().selectAllChildren(elements.richEditor.firstElementChild); runEditorCommand("bold"); 0');
-    assert.match(await markdown(), /\]\(http:\/\/a\.b\/c_d\)/);
+    for (const written of ['(http://a.b/c_d)', '(<http://a.b/c_d>)']) {
+      await open(`END [http://a.b/c_d]${written} two`);
+      await js('getSelection().selectAllChildren(elements.richEditor.firstElementChild); runEditorCommand("bold"); 0');
+      assert.match(await markdown(), /\]\(http:\/\/a\.b\/c_d\)/);
+    }
     // A very long word must not hold up the page.
     const slow = await js(`(() => {
       setDocumentFromMarkdown('a'.repeat(60000) + 'END');
@@ -200,7 +202,7 @@ async function main() {
       await press('Enter');
     };
     for (const [address, description, wanted] of [['https://a.b/c.png', 'A cat', '![A cat](https://a.b/c.png)'], ['my cat (1).png', 'a [b]', '![a \\[b\\]](my%20cat%20%281%29.png)'], ['a.co/b.png', '', '![](https://a.co/b.png)'],
-      ['icon@2x.png', '', '![](icon@2x.png)'], ['café.png', '', '![](caf%C3%A9.png)'], ['a\u202fPM.png', '', '![](a%E2%80%AFPM.png)'], ['a%20b 100%.png', '', '![](a%20b%20100%25.png)'], ['photo.avif', '', '![](photo.avif)']]) {
+      ['icon@2x.png', '', '![](icon@2x.png)'], ['café.png', '', '![](caf%C3%A9.png)'], ['a\u202fPM.png', '', '![](a%E2%80%AFPM.png)'], ['a%20b 100%.png', '', '![](a%20b%20100%25.png)'], ['photo.avif', '', '![](photo.avif)'], ['100%beach.png', '', '![](100%25beach.png)']]) {
       await open('END two');
       await image(address, description);
       assert.equal(await markdown(), `END${wanted} two`);
@@ -211,7 +213,7 @@ async function main() {
     await open('END');
     await image('c.png', 'a \\d `e` <f> &amp; "g"');
     await same('marks in a description');
-    for (const address of ['', 'javascript:alert(1)', 'data:image/png;base64,AA', 'file:///a.png', '/Users/me/a.png', '//a.b/c.png', '#a']) {
+    for (const address of ['', 'javascript:alert(1)', 'data:image/png;base64,AA', 'file:///a.png', '/Users/me/a.png', '//a.b/c.png', 'https://[::1]/a.png', '#a']) {
       await open('END');
       await image(address, '');
       assert.deepEqual(await js('[state.markdown, elements.linkDialog.hidden, elements.linkError.hidden, document.activeElement.id]'), ['END', false, false, 'linkInput'], `no image from ${address}`);

@@ -112,12 +112,16 @@ const SourcePreservation = (() => {
     }
 
     // A link that shows its own address needs no brackets. One that was written with them keeps them.
-    const bareLinks = (markdown, written = '') => markdown.replace(/\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
-        const text = label.replace(/\\(.)/g, '$1');
-        const spelled = text.replace(/[\u0080-\ud7ff\ue000-\uffff]|[\ud800-\udbff][\udc00-\udfff]/g, encodeURIComponent);
-        const isWritten = written.includes(`](${text})`) || written.includes(`](${address})`);
-        return !isWritten && [text, spelled, `http://${spelled}`, `mailto:${spelled}`].includes(address) ? text : link;
-    });
+    const bareLinks = (markdown, source = '') => {
+        const plain = (label) => label.replace(/\\(.)/g, '$1');
+        const written = new Set(Array.from(source.matchAll(/\[((?:\\.|[^\\[\]\s])+)\]\([ \t]*<?([^()<>\s]+)/g), ([, label, address]) => `${plain(label)} ${address}`));
+        return markdown.replace(/\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
+            const text = plain(label);
+            const spelled = text.replace(/[\u0080-\ud7ff\ue000-\uffff]|[\ud800-\udbff][\udc00-\udfff]/g, encodeURIComponent);
+            const isWritten = written.has(`${text} ${text}`) || written.has(`${text} ${address}`);
+            return !isWritten && [text, spelled, `http://${spelled}`, `mailto:${spelled}`].includes(address) ? text : link;
+        });
+    };
 
     // Restrict a changed block to a single contiguous edit where the canonical
     // and original text give an unambiguous location. Rendering the result

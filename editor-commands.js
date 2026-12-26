@@ -13,7 +13,7 @@ function applyCommand(source, selectionStart, selectionEnd, command) {
   }
   if (command === 'image') {
     if (/\n[ \t]*\n/.test(text.slice(start, end))) start = end; // more than one paragraph stays as it is
-    const label = text.slice(start, end).replace(/\s*\n\s*/g, ' ').replace(/\\[\s\S]|[[\]]/g, (found) => (found.length > 1 ? found : `\\${found}`));
+    const label = text.slice(start, end).split('\n').map((line) => line.trim()).join(' ').replace(/\\[\s\S]|\\$|[[\]]/g, (found) => (found.length > 1 ? found : `\\${found}`));
     const replacement = `![${label || 'description'}](https://)`;
     const a = start + replacement.length - 9;
     return result(replaceRange(text, start, end, replacement), a, a + 8);

@@ -930,7 +930,7 @@
         const added = document.createElement('div');
         added.innerHTML = html;
         const block = range && blockOf(range.startContainer);
-        const isLine = block && block.nodeName !== 'LI' && closest(block.parentNode, 'blockquote') && blockOf(range.endContainer) === block &&
+        const isLine = block && /^(P|DIV|H[1-6])$/.test(block.nodeName) && !block.querySelector(BLOCK) && closest(block.parentNode, 'blockquote') && blockOf(range.endContainer) === block &&
             /\S/.test(block.textContent) && !closest(range.startContainer, 'a, code') && !closest(range.endContainer, 'a, code') &&
             !added.querySelector(`${BLOCK}, ul, ol, table, hr, br`);
         if (!isLine) {
@@ -956,10 +956,6 @@
         const spot = document.createRange();
         spot.setStart(...inCopy(range.startContainer, range.startOffset));
         spot.setEnd(...inCopy(range.endContainer, range.endOffset));
-        const all = document.createRange();
-        all.selectNodeContents(added);
-        const text = textIn(all);
-        const before = textPlace(range.startContainer, range.startOffset).count;
         spot.deleteContents();
         // Bold or italics around it end before the new part and start again after it, as elsewhere.
         let tag = spot.startContainer;
@@ -973,11 +969,30 @@
             spot.insertNode(rest);
             spot.collapse(true);
         }
+        const all = document.createRange();
+        all.selectNodeContents(added);
         spot.insertNode(all.extractContents());
+        spot.setStart(copy, 0);
+        let left = textIn(spot).length;
         selectRange(line);
         exec('insertHTML', copy.innerHTML);
-        const end = findPlace({ count: before + text.replace(/\s/g, '').length, next: false, gap: text.match(/\s*$/)[0].length });
-        if (end) window.getSelection().collapse(...end);
+        // The caret goes right behind the new part, counted from the start of the line.
+        const walker = document.createTreeWalker(blockOf(window.getSelection().anchorNode), NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const size = node.nodeName === 'IMG' ? 1 : node.data?.length || 0;
+            if (!size) continue;
+            if (left > size) {
+                left -= size;
+                continue;
+            }
+            const range = document.createRange();
+            if (node.nodeName === 'IMG') range.setStartAfter(node);
+            else range.setStart(node, left);
+            range.collapse(true);
+            selectRange(range);
+            return;
+        }
     }
 
     function boldInHeading(ctx) {
