@@ -2432,11 +2432,8 @@ kbd {
     }
 }
 
-/* The wordmark gives way before the switch and controls can collide. */
-@media (max-width: 719px) {
-    /* Keep actionable save states in view without competing with the text. */
-    .status-hint[data-state="saved"] { display: none; }
-
+/* A save state that needs attention gets its own line before the buttons can cut it off. */
+@media (max-width: 919px) {
     .status-hint:is([data-state="warning"], [data-state="unsaved"], [data-state="off"]) {
         flex: 1 0 100%;
         order: -1;
@@ -2452,6 +2449,22 @@ kbd {
         line-height: 1.35;
     }
 
+    .statusbar {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        height: auto;
+        min-height: 32px;
+        padding: 0 8px 0 16px;
+        row-gap: 0;
+    }
+
+    .document-stats { margin-right: auto; }
+}
+
+/* The wordmark gives way before the switch and controls can collide. */
+@media (max-width: 719px) {
+    .status-hint[data-state="saved"] { display: none; }
+
     .status-hint[data-state="warning"] { color: var(--danger); }
     .statusbar:has(#compactName:not([hidden])) .document-stats { display: none; }
     #compactName:not([hidden]) {
@@ -2460,15 +2473,6 @@ kbd {
         flex: 1;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    .statusbar {
-        flex-wrap: wrap;
-        justify-content: space-between;
-        height: auto;
-        min-height: 32px;
-        padding: 0 8px 0 16px;
-        row-gap: 0;
     }
 
 
