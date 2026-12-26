@@ -406,8 +406,8 @@ function escapeTypedText(text, escape, isGfm) {
         .replace(/^(#{1,6}|\+)(?=\s|$)/, '\\$1')
         .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2');
     if (!isGfm) return result;
-    const opening = text.match(/(^|[^~])~~?[^\s~]/);
-    if (opening && /[^\s~]~~?(?!~)/.test(text.slice(opening.index + opening[0].length - 1))) result = escapeEach(result, '~');
+    const opening = text.search(/~[^\s~]/);
+    if (opening >= 0 && /[^\s~]~/.test(text.slice(opening + 1))) result = escapeEach(result, '~');
     return result
         .replace(/^(?=[^-]*-)[|:][|: -]*$/, '\\$&')
         .replace(/(https?|ftp)(?=:\/\/[a-z0-9-])/gi, '$1\\')
@@ -417,7 +417,7 @@ function escapeTypedText(text, escape, isGfm) {
 
 /** Puts a backslash before each `character` that doesn't have one. */
 function escapeEach(markdown, character) {
-    return markdown.replace(new RegExp(`(\\\\*)\\${character}`, 'g'), (found, slashes) => (slashes.length % 2 ? found : `${slashes}\\${character}`));
+    return markdown.replace(new RegExp(`\\\\[\\s\\S]|\\${character}`, 'g'), (found) => (found === character ? `\\${found}` : found));
 }
 
 function createTurndownService() {
@@ -448,7 +448,11 @@ function createTurndownService() {
         service.use(turndownPluginGfm.gfm);
         service.addRule('paperTableCell', {
             filter: ['th', 'td'],
-            replacement: (content, node) => `${node.previousSibling ? ' ' : '| '}${escapeEach(content, '|')} |`
+            replacement(content, node) {
+                // Code in a table can't show a backslash before a bar. Leave that to the check that refuses it.
+                const isLost = Array.from(node.querySelectorAll('code')).some((code) => code.textContent.includes('\\|'));
+                return `${node.previousSibling ? ' ' : '| '}${isLost ? content.replace(/\|/g, '\\|') : escapeEach(content, '|')} |`;
+            }
         });
     }
 
@@ -459,7 +463,7 @@ function createTurndownService() {
     const { inlineLink } = service.options.rules;
     service.addRule('paperLink', {
         filter: inlineLink.filter,
-        replacement: (content, node, options) => inlineLink.replacement(
+        replacement: (content, node, options) => inlineLink.replacement(node.querySelector('code, img') ? content :
             content.replace(/(https?|ftp|www)\\(?=:\/\/|\.)/gi, '$1').replace(/([a-z0-9._+-])\\(?=@)/gi, '$1'), node, options)
     });
 
@@ -904,9 +908,9 @@ const paneHistory = (() => {
     const isBlank = (node) => !node.textContent && !node.querySelector?.('img, hr, input, table');
     const finish = () => {
         if (undoing) panes.forEach((pane) => {
-            // Undo either filled the line again or had no use for it.
-            if (pane.cleared.every(isBlank)) pane.cleared.forEach((node) => node.remove());
-            else pane.cleared = [];
+            // Undo either filled a line again or had no use for it.
+            pane.cleared = pane.cleared.filter(isBlank);
+            pane.cleared.forEach((node) => node.remove());
         });
         const dropped = Array.from(panes.values(), settle).includes(true);
         undoing = false;
@@ -921,7 +925,8 @@ const paneHistory = (() => {
         const selection = window.getSelection();
         caret = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
         panes.forEach(({ cleared }, element) => {
-            if (cleared.every((node) => isBlank(node) && !node.isConnected)) element.append(...cleared);
+            // In front, because the browser notes what came after anything it takes out.
+            element.prepend(...cleared.filter((node) => isBlank(node) && !node.isConnected));
         });
     }, true);
     document.addEventListener('input', (event) => {
@@ -952,15 +957,15 @@ const paneHistory = (() => {
         pane.observer.takeRecords();
         pane.waiting = [];
         pane.cleared = [];
-        pane.known = new Set();
+        pane.known = new Set(); // a WeakSet forgets paragraphs that Safari can still bring back
         remember(pane.known, element);
     };
 
     // Deleting everything leaves an empty line, which would hide the placeholder. The browser needs
     // that line again to undo the deletion.
-    const clear = (element, { history = false } = {}) => {
+    const clear = (element) => {
         const pane = panes.get(element);
-        if (pane && element.firstChild && (!history || !pane.cleared.length)) pane.cleared = Array.from(element.childNodes);
+        if (pane) pane.cleared = Array.from(new Set([...pane.cleared, ...element.childNodes])).slice(-50);
         element.replaceChildren();
     };
 
@@ -1503,7 +1508,7 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
     if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]') &&
         !Array.from(elements.richEditor.querySelectorAll('p[data-saved-blank]')).some(isSavedBlank)) {
-        paneHistory.clear(elements.richEditor, { history });
+        paneHistory.clear(elements.richEditor);
     }
     const previousMarkdown = state.markdown;
     if (!replacing && sourcePreservationCheckpoint?.source === previousMarkdown && sourcePreservationBlockedSource !== previousMarkdown) {

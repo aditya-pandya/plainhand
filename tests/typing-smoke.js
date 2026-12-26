@@ -94,6 +94,14 @@ async function main() {
       assert.equal(result.guard, '');
       assert.deepEqual(result.reopened, result.typed, `a space deleted before ${beside}, saved as ${result.markdown}`);
     }
+    await open('[`a\\@b`](u) http://a.b/x,END [B](z)');
+    await press('Delete', 46);
+    assert.match(await js('state.markdown'), /^\[`a\\@b`\]\(u\) .*\[B\]\(z\)$/, 'code in a link next to the edit');
+    // Code in a table can't show a backslash before a bar, so that one is refused.
+    await open('| END |\n| --- |\n| `\\|` |');
+    await js(`getSelection().collapse(elements.richEditor.querySelector('code').firstChild, 0)`);
+    await type('\\');
+    assert.equal(await js('state.sourceGuardMode'), 'warning');
     for (const link of ['[http://a.b/END](http://a.b/END)', '[http://a.b/END](c)']) {
       await open(link);
       await js(`openLinkDialog(richSelectionRange(), elements.richEditor.querySelector('a')); removeLink(); 0`);
@@ -103,7 +111,8 @@ async function main() {
     // Pasted and imported pages aren't checked against what they show, so the first spelling has to be right.
     for (const [html, wanted] of [
       ['<p><a href="http://c.d">http://a.b/x](e)</a></p>', ['http://a.b/x](e)', 'A http://c.d http://a.b/x](e)']],
-      ['<table><tr><th>A</th><th>B</th></tr><tr><td>|-</td><td>x</td></tr></table>', ['A\tB\n|-\tx', 'TH  A', 'TH  B', 'TD  |-', 'TD  x']]
+      ['<table><tr><th>A</th><th>B</th></tr><tr><td>|-</td><td>x</td></tr></table>', ['A\tB\n|-\tx', 'TH  A', 'TH  B', 'TD  |-', 'TD  x']],
+      ['<p>~~~abc~~</p>', ['~~~abc~~']]
     ]) {
       await js(`setDocumentFromHtml(${JSON.stringify(html)}, 'page.html'); 0`);
       assert.deepEqual((await reopen()).reopened, wanted);
@@ -111,7 +120,7 @@ async function main() {
     // A long run of letters or marks must not hold up the page.
     const slow = await js(`(() => {
       const start = performance.now();
-      for (const text of ['[http://' + 'a'.repeat(5000) + ' b](http://c.d)', '~a '.repeat(5000), '<a'.repeat(5000), '|' + '-'.repeat(5000) + 'x']) setDocumentFromMarkdown(text);
+      for (const text of ['[http://' + 'a'.repeat(5000) + ' b](http://c.d)', '~a '.repeat(5000), '~a~' + '\\\\'.repeat(5000) + 'x', '<a'.repeat(5000), '|' + '-'.repeat(5000) + 'x']) setDocumentFromMarkdown(text);
       return performance.now() - start;
     })()`);
     assert.ok(slow < 3000, `long runs took ${slow} ms`);

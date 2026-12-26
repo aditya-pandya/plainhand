@@ -87,6 +87,12 @@ async function main() {
       await js('getSelection().selectAllChildren(elements.richEditor); document.execCommand("delete"); 0');
       await win.webContents.insertText('x');
       assert.deepEqual(await step('undo', 2), ['', markdown]);
+      await js('getSelection().selectAllChildren(elements.richEditor); document.execCommand("delete"); 0');
+      await win.webContents.insertText('x');
+      await js('getSelection().selectAllChildren(elements.richEditor); document.execCommand("delete"); 0');
+      assert.deepEqual(await step('undo', 3), ['x', '', markdown]);
+      assert.deepEqual(await step('redo', 3), ['', 'x', '']);
+      assert.deepEqual(await step('undo', 3), ['x', '', markdown]);
     }
   } finally {
     win.destroy();
