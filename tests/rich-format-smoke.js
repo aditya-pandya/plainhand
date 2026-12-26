@@ -316,7 +316,7 @@ async function main() {
       assert.ok(row.extra <= 0 && row.page <= 0, `the toolbar fits at ${width}px: ${JSON.stringify(row)}`);
       await click(win, '#moreFormatButton');
       const menu = await js(win, "[...elements.moreFormatMenu.querySelectorAll('[data-id]')].map((item) => item.dataset.id)");
-      const every = ['blockquote', 'bold', 'bulletList', 'code', 'fencedCode', 'italic', 'link', 'orderedList', 'replaceClipboard', 'rule', 'strike', 'taskList', 'underline'];
+      const every = ['blockquote', 'bold', 'bulletList', 'code', 'fencedCode', 'image', 'italic', 'link', 'orderedList', 'replaceClipboard', 'rule', 'strike', 'table', 'taskList', 'underline'];
       assert.deepEqual([...row.tools, ...menu].sort(), every, `every tool is offered once at ${width}px`);
       await press(win, 'Escape');
     }

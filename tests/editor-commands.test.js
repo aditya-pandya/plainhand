@@ -45,3 +45,20 @@ test('taskList switches task formatting off while preserving checked item text a
  assert.equal(applyCommand('\t- [x] done',0,10,'taskList').markdown,'\tdone');
  assert.equal(applyCommand('\titem',1,5,'bulletList').markdown,'\t- item');
 });
+test('images, underline and fences work around selected text',()=>{
+ const image=applyCommand('see cat now',4,7,'image'); assert.equal(image.markdown,'see ![cat](https://) now'); assert.equal(image.markdown.slice(image.selectionStart,image.selectionEnd),'https://');
+ assert.equal(applyCommand('',0,0,'image').markdown,'![description](https://)');
+ assert.equal(applyCommand('hi] there',0,9,'image').markdown,'![hi\\] there](https://)');
+ assert.equal(applyCommand('a \\[b\\]\nc',0,9,'image').markdown,'![a \\[b\\] c](https://)');
+ assert.equal(applyCommand('end\\',0,4,'image').markdown,'![end&#92;](https://)');
+ assert.equal(applyCommand('a cat b',1,6,'image').markdown,'a ![cat](https://) b');
+ const start=performance.now();applyCommand(' '.repeat(200000)+'z',0,200001,'image');assert.ok(performance.now()-start<300);
+ assert.equal(applyCommand('one\n\ntwo',0,8,'image').markdown,'one\n\ntwo![description](https://)');
+ const under=applyCommand('see cat',4,7,'underline'); assert.equal(under.markdown,'see <u>cat</u>'); assert.equal(applyCommand(under.markdown,under.selectionStart,under.selectionEnd,'underline').markdown,'see cat');
+ const fence=applyCommand('one two three',4,7,'fencedCode'); assert.equal(fence.markdown,'one \n```\ntwo\n```\n three'); assert.equal(fence.markdown.slice(fence.selectionStart,fence.selectionEnd),'two');
+ assert.equal(applyCommand('one',3,3,'fencedCode').markdown,'one\n```\ncode\n```');
+});
+test('dividers and tables get lines of their own below the caret',()=>{
+ for(const [source,at,wanted] of [['',0,'---\n'],['one',1,'one\n\n---\n'],['one\ntwo',1,'one\n\n---\n\ntwo'],['one\n\ntwo',3,'one\n\n---\n\ntwo'],['one\n\n',5,'one\n\n---\n'],['one\n\n\n\ntwo',5,'one\n\n---\n\ntwo']]) assert.equal(applyCommand(source,at,at,'rule').markdown,wanted,JSON.stringify(source));
+ const table=applyCommand('one\n\ntwo',1,1,'table'); assert.equal(table.markdown,'one\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |\n\ntwo'); assert.equal(table.selectionStart,7);
+});

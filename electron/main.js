@@ -395,6 +395,7 @@ function buildMenu() {
       submenu: [
         { label: 'Bold', accelerator: 'CommandOrControl+B', click: () => sendMenuAction('format-bold') },
         { label: 'Italic', accelerator: 'CommandOrControl+I', click: () => sendMenuAction('format-italic') },
+        { label: 'Underline', accelerator: 'CommandOrControl+U', click: () => sendMenuAction('format-underline') },
         { label: 'Insert Link…', accelerator: 'CommandOrControl+K', click: () => sendMenuAction('format-link') },
         { label: 'Inline Code', accelerator: 'CommandOrControl+Alt+C', click: () => sendMenuAction('format-code') },
         { label: 'Code Block', accelerator: 'CommandOrControl+Shift+K', click: () => sendMenuAction('format-fencedCode') },
@@ -414,6 +415,10 @@ function buildMenu() {
         { label: 'Bulleted List', accelerator: 'CommandOrControl+Shift+8', click: () => sendMenuAction('format-bulletList') },
         { label: 'Task List', accelerator: 'CommandOrControl+Shift+9', click: () => sendMenuAction('format-taskList') },
         { label: 'Blockquote', click: () => sendMenuAction('format-blockquote') },
+        { type: 'separator' },
+        { label: 'Insert Image…', click: () => sendMenuAction('format-image') },
+        { label: 'Insert Table', click: () => sendMenuAction('format-table') },
+        { label: 'Insert Divider', click: () => sendMenuAction('format-rule') },
         { type: 'separator' },
         { label: 'Copy Formatted', click: () => sendMenuAction('copy-formatted') }
       ]

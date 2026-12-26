@@ -412,6 +412,9 @@ fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
     let italic = MenuItemBuilder::with_id("format-italic", "Italic")
         .accelerator("CmdOrCtrl+I")
         .build(app)?;
+    let underline = MenuItemBuilder::with_id("format-underline", "Underline")
+        .accelerator("CmdOrCtrl+U")
+        .build(app)?;
     let link = MenuItemBuilder::with_id("format-link", "Insert Link…")
         .accelerator("CmdOrCtrl+K")
         .build(app)?;
@@ -455,6 +458,9 @@ fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .accelerator("CmdOrCtrl+Shift+9")
         .build(app)?;
     let blockquote = MenuItemBuilder::with_id("format-blockquote", "Blockquote").build(app)?;
+    let image = MenuItemBuilder::with_id("format-image", "Insert Image…").build(app)?;
+    let table = MenuItemBuilder::with_id("format-table", "Insert Table").build(app)?;
+    let rule = MenuItemBuilder::with_id("format-rule", "Insert Divider").build(app)?;
     let copy_formatted = MenuItemBuilder::with_id("copy-formatted", "Copy Formatted").build(app)?;
     let jump_heading = MenuItemBuilder::with_id("jump-heading", "Jump to Heading…")
         .accelerator("CmdOrCtrl+Shift+O")
@@ -513,6 +519,7 @@ fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
     let format_menu = SubmenuBuilder::new(app, "Format")
         .item(&bold)
         .item(&italic)
+        .item(&underline)
         .item(&link)
         .item(&code)
         .item(&fenced_code)
@@ -530,6 +537,10 @@ fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .item(&bullet_list)
         .item(&task_list)
         .item(&blockquote)
+        .separator()
+        .item(&image)
+        .item(&table)
+        .item(&rule)
         .separator()
         .item(&copy_formatted)
         .build()?;
@@ -594,7 +605,8 @@ fn handle_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         | "format-fencedCode" | "format-strike" | "format-h1" | "format-h2"
         | "format-h3" | "format-h4" | "format-h5" | "format-h6" | "format-paragraph"
         | "format-orderedList" | "format-bulletList" | "format-taskList"
-        | "format-blockquote" | "jump-heading" | "toggle-reader" | "print-document"
+        | "format-blockquote" | "format-underline" | "format-image" | "format-table"
+        | "format-rule" | "jump-heading" | "toggle-reader" | "print-document"
         | "show-shortcuts" | "copy-formatted") => {
             let _ = window.emit("menu-action", action);
         }
