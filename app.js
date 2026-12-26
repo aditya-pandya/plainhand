@@ -2652,7 +2652,7 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             const options = { filePath, content, expectedContent: state.lastDiskContent };
             let savedContent = content;
             let result = await window.desktopBridge.writeFile(options);
-            if (result?.conflict) {
+            if (result?.conflict && !result.requiresSaveAs) {
                 if (state.documentRevision !== documentRevision) return;
                 state.fileConflict = true;
                 renderDocName();
@@ -2664,6 +2664,16 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
                 }
                 savedContent = state.markdown;
                 result = await window.desktopBridge.writeFile({ ...options, content: savedContent, force: true });
+            }
+            if (result?.requiresSaveAs) {
+                // The path is a link that leads to another file now.
+                queuedSave = null;
+                if (state.documentRevision !== documentRevision) return;
+                state.fileConflict = 'moved';
+                renderDocName();
+                renderStatusHint();
+                announce(`This name now leads to a different file · ${saveAsLabel()} instead`);
+                return;
             }
             if (!result?.canceled && state.documentRevision === documentRevision) {
                 markFileSaved(result.filePath || filePath, savedContent, documentRevision, result.recentId);

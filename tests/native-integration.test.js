@@ -121,3 +121,33 @@ test('auto updater checks only on opt-in or manual action, persists preference a
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('saving goes only to the file that was opened, even when its name is a link', async () => {
+  const { DocumentFiles } = require('../electron/document-files');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'plainhand-link-test-'));
+  try {
+    const at = name => path.join(folder, name), read = name => fs.readFileSync(at(name), 'utf8');
+    fs.writeFileSync(at('note.md'), 'note'); fs.writeFileSync(at('other.md'), 'other'); fs.writeFileSync(at('settings'), 'plain');
+    const files = new DocumentFiles(), link = at('link.md'), save = options => files.write(link, 'edited', { expectedContent: 'note', ...options });
+    const open = async name => { const file = await files.read(at(name)); files.remember(at(name), file.target); return file.content; };
+    await assert.rejects(save(), /opened or saved/);
+    fs.symlinkSync(at('note.md'), link);
+    assert.equal(await open('link.md'), 'note');
+    assert.deepEqual(await save(), { canceled: false }); assert.equal(read('note.md'), 'edited'); assert.ok(fs.lstatSync(link).isSymbolicLink());
+    assert.deepEqual(await save(), { conflict: true });
+    // Pointed at another file, or at nothing: never written, even when asked to overwrite.
+    for (const name of ['other.md', 'gone.md']) {
+      fs.unlinkSync(link); fs.symlinkSync(at(name), link);
+      assert.deepEqual(await save({ force: true }), { conflict: true, requiresSaveAs: true });
+    }
+    assert.equal(read('other.md'), 'other'); assert.equal(fs.existsSync(at('gone.md')), false);
+    // A Markdown name that leads to something else can be read but not saved in place.
+    fs.unlinkSync(link); fs.symlinkSync(at('settings'), link);
+    assert.equal(await open('link.md'), 'plain'); await assert.rejects(save({ force: true })); assert.equal(read('settings'), 'plain');
+    // A deleted file can be written again where it was.
+    await open('other.md'); fs.unlinkSync(at('other.md'));
+    assert.deepEqual(await files.write(at('other.md'), 'back', { expectedContent: 'other' }), { conflict: true });
+    assert.deepEqual(await files.write(at('other.md'), 'back', { force: true }), { canceled: false }); assert.equal(read('other.md'), 'back');
+    fs.mkdirSync(at('folder.md')); await assert.rejects(files.read(at('folder.md')), /document file/);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});

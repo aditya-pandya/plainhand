@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, shell } = require('electron');
 const pkg = require('../package.json');
 const { RecentFiles, DOCUMENT_EXTENSIONS, isDocumentPath } = require('./recent-files');
+const { DocumentFiles } = require('./document-files');
 const { pdfFilename, pdfOptions } = require('./pdf');
 const { configureUpdates } = require('./updates');
 const { resolveUserDataPath } = require('./user-data');
@@ -14,8 +15,7 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 let deferredFilePath = null;
 let needsUnsavedPrompt = false;
-const openedDocumentPaths = new Set();
-const writableMarkdownPaths = new Set();
+const documentFiles = new DocumentFiles();
 const sessionDocuments = new Map();
 let recentFiles;
 let activeFilePath = null;
@@ -40,18 +40,10 @@ function confirmDiscardChanges() {
   return true;
 }
 
-function authorizeDocumentPath(filePath) {
-  const resolvedPath = path.resolve(filePath);
-  const extension = path.extname(resolvedPath).toLowerCase();
-  if (!SUPPORTED_DOCUMENT_EXTENSIONS.has(extension)) return;
-  openedDocumentPaths.add(resolvedPath);
-  if (extension === '.md' || extension === '.markdown') writableMarkdownPaths.add(resolvedPath);
-}
-
-function recordDocument(filePath) {
+function recordDocument(filePath, target) {
   const resolvedPath = path.resolve(filePath);
   if (!isDocumentPath(resolvedPath)) return undefined;
-  authorizeDocumentPath(resolvedPath);
+  documentFiles.remember(resolvedPath, target);
   const recentId = recentFiles.record(resolvedPath);
   sessionDocuments.set(recentId, resolvedPath);
   try {
@@ -66,10 +58,10 @@ function recordDocument(filePath) {
 async function readDocument(filePath) {
   filePath = path.resolve(filePath);
   if (!isDocumentPath(filePath)) throw new Error('Only Markdown, text, and HTML documents can be opened');
-  if (!(await fs.stat(filePath)).isFile()) throw new Error('Choose a document file');
-  const content = await fs.readFile(filePath, 'utf8');
-  const recentId = recordDocument(filePath);
-  return { canceled: false, filePath, name: path.basename(filePath), kind: inferDocumentKind(filePath, content), content, recentId };
+  const { target, content } = await documentFiles.read(filePath);
+  const recentId = recordDocument(filePath, target);
+  // A link is treated as the kind of file it leads to, so only Markdown is ever saved in place.
+  return { canceled: false, filePath, name: path.basename(filePath), kind: inferDocumentKind(target, content), content, recentId };
 }
 
 function setActiveFile(recentId) {
@@ -121,7 +113,7 @@ async function openFromSystem(filePath) {
 }
 
 function resolveRelativePath(baseFilePath, reference) {
-  if (typeof baseFilePath !== 'string' || !openedDocumentPaths.has(path.resolve(baseFilePath))) {
+  if (typeof baseFilePath !== 'string' || !documentFiles.has(baseFilePath)) {
     throw new Error('Open the document in Plainhand before following local links');
   }
   if (typeof reference !== 'string') throw new TypeError('Local link must be text');
@@ -535,22 +527,8 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:write-file', async (_event, options = {}) => {
     const { filePath, content, expectedContent, force = false } = options;
-    if (typeof filePath !== 'string' || !writableMarkdownPaths.has(path.resolve(filePath))) {
-      throw new Error('The file must be opened or saved in Plainhand first');
-    }
-    if (typeof content !== 'string') throw new TypeError('File content must be text');
-    if (force !== true) {
-      if (typeof expectedContent !== 'string') throw new TypeError('Expected file content must be text');
-      let diskContent;
-      try {
-        diskContent = await fs.readFile(filePath, 'utf8');
-      } catch (error) {
-        if (error?.code === 'ENOENT') return { conflict: true };
-        throw error;
-      }
-      if (diskContent !== expectedContent) return { conflict: true };
-    }
-    await fs.writeFile(filePath, content, 'utf8');
+    const result = await documentFiles.write(filePath, content, { expectedContent, force });
+    if (result.conflict) return result;
     const recentId = recordDocument(filePath);
     return { canceled: false, filePath, recentId };
   });
