@@ -65,6 +65,23 @@ async function main() {
     await win.webContents.insertText('?');
     assert.equal(await js('state.markdown'), '### two!?');
 
+    // An edit made in the same instant as opening a document can be undone too. The colors for code
+    // replace its text right after it opens.
+    await fresh();
+    await js('loadHighlightAssets().then(() => 0)');
+    const instant = await js(`(() => {
+      const source = '---\\n\\n~~~\\nkarma\\nlemon\\n\\n\\n~~~';
+      setDocumentFromMarkdown(source);
+      elements.richEditor.focus();
+      const text = elements.richEditor.querySelector('code').firstChild;
+      getSelection().setBaseAndExtent(text, 9, text, 12);
+      document.execCommand('delete');
+      const changed = state.markdown !== source;
+      for (let count = 0; count < 5 && state.markdown !== source; count += 1) document.execCommand('undo');
+      return [changed, state.markdown === source];
+    })()`);
+    assert.deepEqual(instant, [true, true], 'undo must bring back what was deleted right after opening');
+
     // An edit in Markdown rebuilds the rich text.
     await fresh();
     await open('one\n\nend');
