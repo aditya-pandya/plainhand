@@ -62,7 +62,7 @@ function geometry() {
 async function main() {
   await app.whenReady(); fs.mkdirSync(artifacts, { recursive: true });
   const results = [];
-  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1280, 900, 1], [390, 844, 1], [375, 667, 1], [360, 640, 1], [320, 568, 1]]) {
+  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1440, 900, 1], [1280, 900, 1], [768, 1024, 1], [390, 844, 1], [375, 667, 1], [360, 640, 1], [320, 568, 1]]) {
     const win = new BrowserWindow({ show: false, width, height, useContentSize: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'site-spacing-qa-' + Date.now() + '-' + width } });
     console.log('Checking', width, height, dpr);
@@ -88,7 +88,7 @@ async function main() {
       check(result.widthError < .55, label + ' glyph ink width error ' + result.widthError.toFixed(3) + 'px');
       check(result.positionError < .55, label + ' glyph position error ' + result.positionError.toFixed(3) + 'px');
       check(!result.overflow, label + ' page overflows horizontally');
-      if (width > 600) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
+      if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
       else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
       check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
       if (width === 1483 || width === 390) fs.writeFileSync(path.join(artifacts, label + '.png'), (await wc.capturePage()).toPNG());
@@ -99,6 +99,22 @@ async function main() {
         const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform})`);
         check(state.value === value && !/NaN|Infinity/.test(state.transform), label + ' invalid state at ' + value);
       }
+      // The stylesheet reserves the hero's height before the script measures it.
+      const [reserved, built] = await js(`(() => { const s = document.querySelector('#spread'), h = s.style.height;
+        s.style.height = ''; const before = s.offsetHeight; s.style.height = h; return [before, s.offsetHeight]; })()`);
+      check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
+      // The demo shows one view at a time and keeps your place in the Markdown.
+      const demo = await js(`(() => {
+        const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
+        const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
+        const start = shown(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
+        src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
+        const page = shown(), text = document.querySelector('#demoOut h1').textContent, focus = document.activeElement.id;
+        read.click(); document.getElementById('demoEdit').click();
+        return { start, page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
+      })()`);
+      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], page: ['demoPage'], text: 'One', focus: 'demoRead',
+        back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       if (width === 1280) {
         await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
         for (const [id, expected] of [['toSrc', 0], ['toRead', 1000], ['replay', 1000]]) {
@@ -118,7 +134,7 @@ async function main() {
   }
   fs.writeFileSync(path.join(artifacts, 'metrics.json'), JSON.stringify({ site, results, failures }, null, 2));
   if (failures.length) throw new Error(failures.join('\n'));
-  console.log('Site typography smoke passed: seven viewports, native glyph metrics, word gap, controls, reduced motion, edit and resize. Artifacts: ' + artifacts);
+  console.log('Site typography smoke passed: nine viewports, native glyph metrics, word gap, controls, hero height, demo views, reduced motion, edit and resize. Artifacts: ' + artifacts);
 }
 const watchdog = setTimeout(() => { console.error('Typography QA exceeded 45 seconds'); app.exit(1); }, 45000);
 main().then(() => app.quit()).catch(error => { console.error(error); app.exitCode = 1; app.exit(1); }).finally(() => clearTimeout(watchdog));

@@ -71,6 +71,8 @@ a{color:inherit;text-underline-offset:.18em}
   --h1:clamp(60px,15vw,272px);--sf:calc(var(--h1)*1.36);--gap:clamp(16px,3vw,56px);--lt:clamp(6px,1.4vw,22px);
   position:relative;flex:0 0 auto;min-height:340px;margin-block:auto
 }
+/* Room for the opening text until site.js measures it and sets the exact height. Update both if DEFAULT_MD changes. */
+.js .spread{height:clamp(349px,33.4vw + 42px,578px)}
 .lc{position:absolute;top:var(--lt);left:var(--pad)}
 .lc-src{width:min(48%,820px)}
 .lc-read{right:var(--pad)}
@@ -188,6 +190,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .top nav .go{gap:8px;padding:0 12px 0 14px;font-size:14px}
   .top nav .go .arr{width:14px;height:14px}
   .spread{--fs:12.5px;--rp:16.5px;--lede:21px;--h1:21.5vw;--sf:27vw;--gap:20px}
+  .js .spread{height:clamp(474px,48vw + 223px,620px)}
   .lc-src{width:auto;right:var(--pad)}
   .g-read{grid-template-columns:minmax(0,1fr)}
   .g-read .rh-star{grid-column:1;grid-row:1;height:var(--sf);width:calc(var(--sf)*1.16);justify-self:end;margin-bottom:4px}
@@ -280,7 +283,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   font:400 14.5px/1.9 var(--mono);caret-color:var(--t-accent);tab-size:2}
 .win-src textarea::selection{background:color-mix(in srgb,var(--t-accent) 22%,transparent)}
 .win-src:focus-within .win-label{color:var(--t-ink)}
-.win-out{flex:1;overflow:auto;padding:6px 40px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em;margin:0 auto}
+.win-out{flex:1;overflow:auto;padding:6px 32px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em}
 .win-out>*:first-child{margin-top:0}
 .win-out h1{margin:.2em 0 .4em;font:800 max(2.5em,44px)/1 var(--ui);letter-spacing:-.04em;font-variation-settings:"opsz" 48}
 .win-out h2{margin:1.1em 0 .35em;font:500 1.4em/1.15 var(--serif);letter-spacing:-.012em}
@@ -423,7 +426,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .win-switch{grid-column:1/-1;justify-self:center}
   .win-src textarea{padding:8px 20px 20px;font-size:13.5px}
   .win-label{padding:16px 20px 6px}
-  .win-out{padding:6px 22px 28px;font-size:16.5px}
+  .win-out{padding:6px 20px 28px;font-size:16.5px}
   .verbs li{grid-template-columns:minmax(0,1fr) auto;row-gap:10px}
   .verb{grid-column:1}.caps{grid-column:2;grid-row:1}
   .verb-copy{grid-column:1/-1}
