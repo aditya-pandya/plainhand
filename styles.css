@@ -932,17 +932,27 @@ kbd {
 }
 
 .pane-info {
+    position: relative;
     display: inline-grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    flex: none;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: var(--text-faint);
+    color: var(--text-secondary);
     cursor: pointer;
-    font-size: 13px;
+}
+
+/* A finger gets 44px without moving anything beside it. */
+@media (hover: none), (pointer: coarse) {
+    .pane-info::after {
+        content: "";
+        position: absolute;
+        inset: -10px;
+    }
 }
 
 .pane-info:hover,
