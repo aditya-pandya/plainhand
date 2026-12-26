@@ -4,13 +4,20 @@ function applyCommand(source, selectionStart, selectionEnd, command) {
   const text = String(source ?? '');
   let start = clamp(selectionStart, text.length), end = clamp(selectionEnd, text.length);
   if (end < start) [start, end] = [end, start];
-  if (['bold', 'italic', 'strike', 'code'].includes(command)) return inlineCommand(text, start, end, command);
+  if (['bold', 'italic', 'strike', 'underline', 'code'].includes(command)) return inlineCommand(text, start, end, command);
   if (command === 'link') {
     const label = text.slice(start, end) || 'link text';
     const replacement = `[${label}](https://)`;
     const a = start + label.length + 3;
     return result(replaceRange(text, start, end, replacement), a, a + 8);
   }
+  if (command === 'image') {
+    const replacement = `![${text.slice(start, end) || 'description'}](https://)`;
+    const a = start + replacement.length - 9;
+    return result(replaceRange(text, start, end, replacement), a, a + 8);
+  }
+  if (command === 'rule') return insertBlock(text, end, '---', 4);
+  if (command === 'table') return insertBlock(text, end, '|  |  |\n| --- | --- |\n|  |  |\n|  |  |', 2);
   if (command === 'fencedCode') return fenceCommand(text, start, end);
   if (command === 'continueList') return continueAtCaret(text, start, end);
   const spec = parseLineCommand(command);
@@ -19,7 +26,7 @@ function applyCommand(source, selectionStart, selectionEnd, command) {
 }
 
 function inlineCommand(text, start, end, kind) {
-  const pair = { bold: ['**', '**'], italic: ['*', '*'], strike: ['~~', '~~'], code: null }[kind];
+  const pair = { bold: ['**', '**'], italic: ['*', '*'], strike: ['~~', '~~'], underline: ['<u>', '</u>'], code: null }[kind];
   const selected = text.slice(start, end);
   if (kind === 'code') {
     const delim = '`'.repeat(Math.max(1, maxRun(selected, '`') + 1));
@@ -48,6 +55,21 @@ function inlineCommand(text, start, end, kind) {
   return result(replaceRange(text, start, end, left + body + right), start + left.length, start + left.length + body.length);
 }
 
+// Puts a block below the line at `offset`, or in place of an empty one, with an empty line on each
+// side. Without that, a divider would turn the line above it into a heading.
+function insertBlock(text, offset, block, caret) {
+  let from = text.lastIndexOf('\n', offset - 1) + 1;
+  let to = text.indexOf('\n', offset);
+  if (to < 0) to = text.length;
+  if (text.slice(from, to).trim()) from = to;
+  const before = text.slice(0, from), after = text.slice(to);
+  const lead = !before.trim() || /\n[ \t]*\n$/.test(before) ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+  let tail = !after.trim() || /^\n[ \t]*\n/.test(after) ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+  if (caret > block.length && !(tail + after)) tail = '\n'; // room for the caret below the block
+  const at = before.length + lead.length;
+  return result(before + lead + block + tail + after, at + caret, at + caret);
+}
+
 function fenceCommand(text, start, end) {
   const selected = text.slice(start, end);
   const previousNewline = start > 0 && text[start - 1] === '\n' ? start - 1 : -1;
@@ -67,8 +89,11 @@ function fenceCommand(text, start, end) {
   if (match) return result(replaceRange(text, start, end, match[3]), start, start + match[3].length);
   const body = selected || 'code';
   const fence = '`'.repeat(Math.max(3, maxRun(body, '`') + 1));
-  const replacement = `${fence}\n${body}\n${fence}`;
-  return result(replaceRange(text, start, end, replacement), start + fence.length + 1, start + fence.length + 1 + body.length);
+  // A fence needs lines of its own.
+  const lead = /[^\s>][^\n]*$/.test(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)) ? '\n' : '';
+  const tail = /^[ \t]*[^\s]/.test(text.slice(end)) ? '\n' : '';
+  const at = start + lead.length + fence.length + 1;
+  return result(replaceRange(text, start, end, `${lead}${fence}\n${body}\n${fence}${tail}`), at, at + body.length);
 }
 
 function parseLineCommand(command) {

@@ -166,7 +166,9 @@ const elements = {
     replaceUndo: document.getElementById('replaceUndo'),
     linkDialog: document.getElementById('linkDialog'),
     linkInput: document.getElementById('linkInput'),
+    linkDialogTitle: document.getElementById('linkDialogTitle'),
     linkTextField: document.getElementById('linkTextField'),
+    linkTextLabel: document.getElementById('linkTextLabel'),
     linkTextInput: document.getElementById('linkTextInput'),
     linkRemove: document.getElementById('linkRemove'),
     linkInsert: document.getElementById('linkInsert'),
@@ -466,6 +468,21 @@ function createTurndownService() {
         filter: inlineLink.filter,
         replacement: (content, node, options) => inlineLink.replacement(node.querySelector('code, img') ? content :
             content.replace(/(https?|ftp|www)\\(?=:\/\/|\.)/gi, '$1').replace(/([a-z0-9._+-])\\(?=@)/gi, '$1'), node, options)
+    });
+
+    service.addRule('paperImage', {
+        filter: 'img',
+        replacement(content, node) {
+            const src = node.getAttribute('src');
+            if (!src) return '';
+            const read = (name) => (node.getAttribute(name) || '').replace(/(\n+\s*)+/g, '\n');
+            // Marked shows a backslash in a description as it is, except before a bracket.
+            const alt = read('alt').replace(/&(?=#?\w+;)/g, '&amp;')
+                .replace(/[\\`<]/g, (mark) => ({ '\\': '&#92;', '`': '&#96;', '<': '&lt;' })[mark])
+                .replace(/[[\]]/g, '\\$&');
+            const title = read('title').replace(/["\\]/g, '\\$&');
+            return `![${alt}](${src}${title && ` "${title}"`})`;
+        }
     });
 
     service.addRule('paperHeading', {
@@ -3500,9 +3517,13 @@ function applySourceEdit(text, out) {
 
 function runSourceCommand(id, { quiet = false } = {}) {
     const api = window.PlainhandCommands;
-    const command = { quote: 'blockquote', rule: '' }[id] ?? id;
+    const command = id === 'quote' ? 'blockquote' : id;
     if (!api?.applyCommand || !command) {
         if (!quiet) announce('That formatting is not available in Markdown');
+        return false;
+    }
+    if (command === 'table' && state.preferences.flavor !== 'GFM') {
+        announce('Tables need the GFM setting for Markdown');
         return false;
     }
     const text = getMarkdownEditorText();
@@ -3525,7 +3546,7 @@ function richSelectionRange() {
     return selection.getRangeAt(0).cloneRange();
 }
 
-const linkDialogState = { range: null, link: null, revision: 0, opener: null };
+const linkDialogState = { range: null, link: null, image: false, revision: 0, opener: null };
 
 function linkDialogOpen() {
     return !elements.linkDialog.hidden;
@@ -3553,17 +3574,24 @@ function closeLinkDialog({ restore = true } = {}) {
 }
 
 // With text selected, or the caret in a link, only the address is needed. Otherwise ask for both.
-function openLinkDialog(range, link = null) {
-    const adding = !link && range.collapsed;
+function openLinkDialog(range, link = null, { image = false } = {}) {
+    const adding = image || (!link && range.collapsed);
     linkDialogState.range = range.cloneRange();
     linkDialogState.link = link;
+    linkDialogState.image = image;
     linkDialogState.revision = state.documentRevision;
     linkDialogState.opener = document.activeElement;
     elements.linkInput.value = link?.getAttribute('href') || '';
     elements.linkTextInput.value = '';
     elements.linkTextField.hidden = !adding;
     elements.linkRemove.hidden = !link;
-    elements.linkInsert.textContent = link ? 'Save' : 'Add link';
+    elements.linkInsert.textContent = link ? 'Save' : image ? 'Add image' : 'Add link';
+    elements.linkDialogTitle.textContent = image ? 'Image address' : 'Link address';
+    elements.linkTextLabel.textContent = image ? 'Description' : 'Text';
+    elements.linkTextInput.placeholder = image ? 'What the image shows' : '';
+    elements.linkInput.placeholder = image ? 'https://example.com/photo.jpg or photo.jpg' : 'https://example.com';
+    if (image) elements.linkError.after(elements.linkTextField);
+    else elements.linkDialog.prepend(elements.linkTextField);
     elements.linkError.hidden = true;
     elements.linkError.textContent = '';
     let rect = (link || range).getBoundingClientRect();
@@ -3580,9 +3608,13 @@ function openLinkDialog(range, link = null) {
     if (top + height > window.innerHeight - 12) top = Math.max(12, (rect.top || 60) - height - 8);
     dialog.style.left = `${left}px`;
     dialog.style.top = `${top}px`;
-    const first = adding ? elements.linkTextInput : elements.linkInput;
+    const first = adding && !image ? elements.linkTextInput : elements.linkInput;
     first.focus();
     first.select();
+}
+
+function openImageDialog(range) {
+    openLinkDialog(range, null, { image: true });
 }
 
 // People type "example.com" and "me@example.com". Without a scheme those would become links to
@@ -3602,7 +3634,7 @@ function takeLinkSelection() {
         range.endContainer.isConnected && elements.richEditor.contains(range.commonAncestorContainer) && (!link || link.isConnected);
     closeLinkDialog({ restore: false });
     if (!valid) {
-        announce('The text changed. Try adding the link again');
+        announce(`The text changed. Try adding the ${linkDialogState.image ? 'image' : 'link'} again`);
         return null;
     }
     if (blockRichMutation()) return null;
@@ -3614,8 +3646,49 @@ function takeLinkSelection() {
     return range;
 }
 
+function imageAddress(value) {
+    const address = completeLinkAddress(value);
+    if (/^(#|(data|file|mailto):)/i.test(address)) return '';
+    // These would end the address early in Markdown.
+    return safeUrl(address, true).replace(/[\s()<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+}
+
+function submitImage() {
+    const src = imageAddress(elements.linkInput.value);
+    if (!src) {
+        elements.linkError.textContent = elements.linkInput.value.trim() ? 'Use a web address, or the name of a file next to this document' : 'Enter an image address';
+        elements.linkError.hidden = false;
+        elements.linkInput.focus();
+        return;
+    }
+    const alt = elements.linkTextInput.value.replace(/\s+/g, ' ').trim();
+    const range = takeLinkSelection();
+    if (!range) return;
+    range.collapse(false); // the selected text stays
+    const selection = window.getSelection();
+    selection.collapseToEnd();
+    const { endContainer: text, endOffset: at } = range;
+    const spaces = text.nodeType === Node.TEXT_NODE ? [text.data[at - 1], text.data[at]] : [];
+    document.execCommand('insertHTML', false, `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-new-image>`);
+    const image = elements.richEditor.querySelector('img[data-new-image]');
+    image?.removeAttribute('data-new-image');
+    // Browsers turn a space beside something they insert into one that doesn't break.
+    [image?.previousSibling, image?.nextSibling].forEach((node, side) => {
+        const edge = side ? 0 : node?.data?.length - 1;
+        if (spaces[side] === ' ' && node?.nodeType === Node.TEXT_NODE && node.data[edge] === '\u00a0') node.replaceData(edge, 1, ' ');
+    });
+    syncFromRich();
+    hydrateLocalImages(elements.richEditor);
+    renderFormatState();
+    if (isRelativeResource(src) && !elements.richEditor.querySelector('img[data-asterism-relative-src]')) announce('Image added · it shows once this document’s folder is linked');
+}
+
 function submitLinkDialog() {
-    const { link } = linkDialogState;
+    const { link, image } = linkDialogState;
+    if (image) {
+        submitImage();
+        return;
+    }
     if (link && elements.linkInput.value === link.getAttribute('href')) {
         closeLinkDialog();
         return;
@@ -3697,7 +3770,7 @@ function editorCommandFor(event) {
     }
     if (event.altKey) return '';
     const key = event.key.toLowerCase();
-    if (!event.shiftKey) return { b: 'bold', i: 'italic', k: 'link' }[key] || '';
+    if (!event.shiftKey) return { b: 'bold', i: 'italic', k: 'link', u: 'underline' }[key] || '';
     if (key === 'x') return 'strike';
     if (key === 'k') return 'fencedCode';
     return { Digit7: 'orderedList', Digit8: 'bulletList', Digit9: 'taskList' }[event.code] || '';
@@ -4233,11 +4306,12 @@ function printDocument() {
 }
 
 const SHORTCUTS = [
-    ['Bold', ['Mod', 'B']], ['Italic', ['Mod', 'I']], ['Link', ['Mod', 'K']],
+    ['Bold', ['Mod', 'B']], ['Italic', ['Mod', 'I']], ['Underline', ['Mod', 'U']], ['Link', ['Mod', 'K']],
     ['Strikethrough', ['Mod', 'Shift', 'X']], ['Inline code', ['Mod', 'Alt', 'C']], ['Code block', ['Mod', 'Shift', 'K']],
     ['Heading 1–6', ['Mod', 'Alt', '1–6']], ['Paragraph', ['Mod', 'Alt', '0']],
     ['Numbered list', ['Mod', 'Shift', '7']], ['Bulleted list', ['Mod', 'Shift', '8']], ['Task list', ['Mod', 'Shift', '9']],
-    ['Indent / outdent', ['Tab', 'Shift+Tab']],
+    ['Heading as you type', ['#', 'Space']], ['List as you type', ['-', 'Space']], ['Quote as you type', ['>', 'Space']],
+    ['Indent, or next table cell', ['Tab']], ['Outdent, or previous cell', ['Shift', 'Tab']], ['Leave the text', ['Esc', 'Tab']],
     ['Find', ['Mod', 'F']], ['Next / previous', ['Mod', 'G']], ['Replace', ['Alt', 'Mod', 'F']],
     ['Jump to heading', ['Mod', 'Shift', 'O']], ['Toggle outline', ['Mod', 'Alt', 'O']], ['Read / Edit', ['Mod', 'E']], ['Switch Rich text / Markdown', ['Mod', 'Shift', 'E']],
     ['Open file', ['Mod', 'O']], ['Save', ['Mod', 'S']], ['Save As', ['Mod', 'Shift', 'S']],
@@ -4334,7 +4408,7 @@ function handleEscape(event) {
         closeLinkDialog();
         return;
     }
-    if (document.activeElement === elements.markdownEditor) tabReleased = true;
+    if ([elements.markdownEditor, elements.richEditor].includes(document.activeElement)) tabReleased = true;
     if (jumpOpen()) closeJump();
     else if (state.settingsOpen && !elements.clearConfirm.hidden) closeClearConfirm();
     else if (state.settingsOpen) closeSettings();
@@ -4363,7 +4437,7 @@ function handleGlobalKeydown(event) {
         return;
     }
     const wasReleased = tabReleased;
-    tabReleased = false;
+    if (event.key !== 'Shift') tabReleased = false; // Shift comes first in Shift+Tab
     const modifier = event.metaKey || event.ctrlKey;
     const platformMod = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     const key = event.key.toLowerCase();

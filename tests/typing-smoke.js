@@ -76,7 +76,9 @@ async function main() {
         await type(before + typed);
         const result = await reopen();
         assert.equal(result.guard, '', `${JSON.stringify(typed)} in ${place} should be accepted`);
-        assert.ok(result.typed[0].includes(typed), `${JSON.stringify(typed)} in ${place} should be on the page`);
+        // At the start of a line these make a heading, a list or a quote. See rich-inserts-smoke.js.
+        const shown = place === 'a new line' ? typed.replace(/^(#{1,6}|[-*+>]|1[.)]) /, '') : typed;
+        assert.ok(result.typed[0].includes(shown), `${JSON.stringify(typed)} in ${place} should be on the page`);
         assert.deepEqual(result.reopened, result.typed, `${JSON.stringify(typed)} in ${place}, saved as ${JSON.stringify(result.markdown)}`);
       }
     }

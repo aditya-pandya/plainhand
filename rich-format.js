@@ -1,5 +1,6 @@
 /* Formatting in rich text: the paragraph style menu, the More formatting menu, what each tool
- * does at the caret, and how to leave a quote, code block or table. Conversion to Markdown and
+ * does at the caret, marks typed at the start of a line, and moving through and out of tables,
+ * quotes and code blocks. Conversion to Markdown and
  * document state stay in app.js. Every edit goes through execCommand, so native undo works. */
 (function () {
     'use strict';
@@ -19,6 +20,8 @@
         ['orderedList', 'Numbered list', ['Mod', 'Shift', '7']],
         ['taskList', 'Task list', ['Mod', 'Shift', '9']],
         ['fencedCode', 'Code block', ['Mod', 'Shift', 'K']],
+        ['image', 'Image'],
+        ['table', 'Table'],
         ['rule', 'Divider'],
         ['replaceClipboard', 'Replace with clipboard']
     ];
@@ -28,8 +31,10 @@
     const BLOCK = `p, div, li, pre, blockquote, td, th, ${HEADING}`;
     const TOP_BLOCK = /^(P|DIV|H[1-6])$/;
     const QUERY = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough', bulletList: 'insertUnorderedList', orderedList: 'insertOrderedList' };
-    const IN_TABLE = new Set(['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'fencedCode', 'rule']);
-    const IN_CODE = new Set(['heading', 'bold', 'italic', 'underline', 'strike', 'code', 'link', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'rule']);
+    const IN_TABLE = new Set(['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'fencedCode', 'rule', 'table']);
+    const IN_CODE = new Set(['heading', 'bold', 'italic', 'underline', 'strike', 'code', 'link', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'rule', 'image', 'table']);
+    // What a line can start with, followed by a space, to become a heading, a list or a quote.
+    const TYPED_MARK = /^(?:(#{1,6})|([-*+])|(1[.)])|(>))[ \u00a0]$/;
 
     let ready = false;
     let running = false;
@@ -382,15 +387,16 @@
     function unavailable(id, selected) {
         const kind = /^h[1-6]$/.test(id) ? 'heading' : id;
         if (id === 'taskList' && state.preferences.flavor !== 'GFM') return 'Task lists need the GFM setting for Markdown';
+        if (id === 'table' && state.preferences.flavor !== 'GFM') return 'Tables need the GFM setting for Markdown';
         if (!selected) return '';
         const ctx = scopeOf(id, selected);
-        if (ctx.code && INLINE_TAG[kind] && !isActive(kind, ctx)) return 'Not available inside inline code';
+        if (ctx.code && (INLINE_TAG[kind] || kind === 'image') && !isActive(kind, ctx)) return 'Not available inside inline code';
         if (kind === 'link' && ctx.code && !ctx.link && splitsSpaces(ctx)) return 'Switch to Markdown to link part of this code';
         if (ctx.cell && IN_TABLE.has(kind)) return 'Not available inside a table';
         if (ctx.spansCode) return 'Select text without the code block';
         if (ctx.pre && IN_CODE.has(kind)) return 'Not available inside a code block';
         if (ctx.spansTable && IN_TABLE.has(kind)) return 'Select text without the table';
-        if (kind === 'fencedCode' && !ctx.pre) {
+        if ((kind === 'fencedCode' && !ctx.pre) || kind === 'table') {
             if (ctx.item) return 'Not available inside a list';
             if (ctx.quote) return 'Not available inside a quote';
         }
@@ -727,6 +733,52 @@
         caretAt(pre.querySelector('code') || pre, Boolean(text));
     }
 
+    // A table goes below the paragraph the caret is in, or takes the place of an empty one.
+    function insertTable(ctx) {
+        let [block] = topBlocks({ start: ctx.end, end: ctx.end });
+        // On a new page the first line has no block of its own.
+        while (block?.nextSibling && !isBlock(block) && !isBlock(block.nextSibling)) block = block.nextSibling;
+        if (block && !(emptyBlock(block) && /^(P|DIV)$/.test(block.nodeName))) {
+            lineAfter(block);
+            block = block.nextSibling;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(block || editor());
+        const row = (cell) => `<tr>${`<${cell}><br></${cell}>`.repeat(2)}</tr>`;
+        const line = block && !block.nextElementSibling ? '<p><br></p>' : '';
+        selectRange(range);
+        exec('insertHTML', `<table data-new-block><thead>${row('th')}</thead><tbody>${row('td').repeat(2)}</tbody></table>${line}`);
+        const table = editor().querySelector('table[data-new-block]');
+        if (!table) return;
+        table.removeAttribute('data-new-block');
+        caretAt(table.querySelector('th'));
+    }
+
+    // Adding a row puts the whole table back in, so one undo takes the row out again.
+    function addRow(table) {
+        const copy = table.cloneNode(true);
+        const last = copy.rows[copy.rows.length - 1];
+        const row = document.createElement('tr');
+        Array.from(last.cells).forEach((cell) => {
+            const next = document.createElement('td');
+            const align = cell.getAttribute('align');
+            if (align) next.setAttribute('align', align);
+            next.append(document.createElement('br'));
+            row.append(next);
+        });
+        const body = copy.tBodies[copy.tBodies.length - 1] || copy.appendChild(document.createElement('tbody'));
+        body.append(row);
+        copy.setAttribute('data-new-block', '');
+        const range = document.createRange();
+        range.selectNode(table);
+        selectRange(range);
+        exec('insertHTML', copy.outerHTML);
+        const added = editor().querySelector('table[data-new-block]');
+        if (!added) return;
+        added.removeAttribute('data-new-block');
+        caretAt(added.rows[added.rows.length - 1].cells[0]);
+    }
+
     function codeBlockOff(pre) {
         if (!/\S/.test(pre.textContent)) {
             // Browsers can't keep the caret in an empty block they change, so give it a letter first.
@@ -990,6 +1042,7 @@
         else if (id === 'code') toggleInlineCode(ctx);
         else if (id === 'fencedCode') { if (ctx.pre) codeBlockOff(ctx.pre); else codeBlockOn(); }
         else if (id === 'blockquote') toggleQuote(ctx);
+        else if (id === 'table') insertTable(ctx);
         else if (id === 'bold' && ctx.heading) boldInHeading(ctx);
         else if (RICH_EXEC[id]) {
             if (/List$/.test(id)) toggleBullets(id, ctx);
@@ -1021,6 +1074,10 @@
         }
         if (id === 'link') {
             openLinkDialog(ctx.range, ctx.link);
+            return true;
+        }
+        if (id === 'image') {
+            openImageDialog(ctx.range);
             return true;
         }
         if (ctx && !survives(id, ctx)) {
@@ -1086,25 +1143,153 @@
         }
     }
 
+    // Marks and addresses change once the key press is over, or as the next one starts. Safari puts
+    // anything done during it in the same undo step, and undo has to bring back what was typed.
+    let waiting = null;
+
+    function onTyped(event) {
+        const isSpace = event.inputType === 'insertText' && /^[ \u00a0]$/.test(event.data || '');
+        if (running || (!isSpace && event.inputType !== 'insertParagraph')) return;
+        const caret = richSelectionRange();
+        if (!caret?.collapsed) return;
+        let text = caret.startContainer;
+        let end = caret.startOffset;
+        if (!isSpace) {
+            const walker = document.createTreeWalker(editor(), NodeFilter.SHOW_TEXT);
+            walker.currentNode = blockOf(text) === editor() ? text : blockOf(text);
+            text = walker.previousNode();
+            end = text?.data.length;
+        }
+        if (text?.nodeType !== Node.TEXT_NODE) return;
+        const change = (isSpace && typedMark(text, end)) || typedAddress(text, end);
+        if (!change) return;
+        const before = text.data;
+        waiting = () => {
+            const now = richSelectionRange();
+            if (!now?.collapsed || !text.isConnected || text.data !== before || blockRichMutation()) return;
+            edit(() => {
+                change();
+                if (!isSpace) selectRange(now);
+            });
+        };
+        setTimeout(finishTyped);
+    }
+
+    function finishTyped() {
+        const change = waiting;
+        waiting = null;
+        change?.();
+    }
+
+    // Typing "## " at the start of a line makes a heading, and so on.
+    function typedMark(text, end) {
+        const block = text.parentNode;
+        if (block !== editor() && (block.parentNode !== editor() || !/^(P|DIV)$/.test(block.nodeName))) return null;
+        const start = lineRange(text, text);
+        start.setEnd(text, end);
+        const mark = start.toString().match(TYPED_MARK);
+        if (!mark || start.cloneContents().firstElementChild) return null;
+        if (/<br\b[^>]*>(?!$)/.test(htmlAfter(text, end))) return null; // more lines follow in the same paragraph
+        const [, signs, bullet, number] = mark;
+        return () => {
+            const line = lineRange(text, text);
+            const rest = htmlAfter(text, end).replace(/<br>$/, '');
+            const content = /[^\s\u00a0]/.test(line.toString().slice(mark[0].length)) || /<img\b/.test(rest) ? rest : '<br>';
+            const wrap = (outer, inner) => `<${outer} data-new-block>${inner ? `<${inner}>${content}</${inner}>` : content}</${outer}>`;
+            selectRange(line);
+            exec('insertHTML', signs ? wrap(`h${signs.length}`) : bullet ? wrap('ul', 'li') : number ? wrap('ol', 'li') : wrap('blockquote', 'p'));
+            const made = editor().querySelector('[data-new-block]');
+            if (!made) return;
+            made.removeAttribute('data-new-block');
+            caretAt(made.querySelector('li, p') || made);
+        };
+    }
+
+    function htmlAfter(text, offset) {
+        const rest = lineRange(text, text);
+        rest.setStart(text, offset);
+        const holder = document.createElement('div');
+        holder.append(rest.cloneContents());
+        return holder.innerHTML;
+    }
+
+    // An address becomes a link once a space or a new line follows it, the same as when Markdown reads it.
+    function typedAddress(text, end) {
+        if (state.preferences.flavor !== 'GFM' || closest(text, 'a, code, pre')) return null;
+        const word = text.data.slice(0, end).match(/\S+[ \u00a0]?$/)?.[0] || '';
+        if (word.length > 2000 || !/:\/\/|www\.|@/i.test(word)) return null;
+        let from = end - word.length;
+        const token = marked.Lexer.lexInline(word).find((part) => {
+            if (part.type === 'link') return true;
+            from += part.raw.length;
+            return false;
+        });
+        const href = token && token.text === token.raw && safeUrl(token.href);
+        if (!href) return null;
+        return () => {
+            const range = document.createRange();
+            range.setStart(text, from);
+            range.setEnd(text, end);
+            const link = document.createElement('a');
+            link.setAttribute('href', href);
+            link.textContent = token.raw;
+            const tail = document.createElement('div');
+            tail.textContent = range.toString().slice(token.raw.length);
+            selectRange(range);
+            exec('insertHTML', link.outerHTML + tail.innerHTML);
+        };
+    }
+
+    // Tab moves between the cells of a table, and adds a row after the last one. Shift and Tab in the
+    // first cell, or Escape and then Tab, goes on to the next control as usual.
+    function onTab(event, ctx) {
+        const cell = closest(ctx.end, 'td, th');
+        const table = cell?.closest('table');
+        if (!table || tabReleased) return;
+        const cells = Array.from(table.querySelectorAll('th, td'));
+        const next = cells[cells.indexOf(cell) + (event.shiftKey ? -1 : 1)];
+        if (!next && event.shiftKey) return;
+        if (!next && blockRichMutation(event)) return;
+        event.preventDefault();
+        if (!next) edit(() => addRow(table));
+        else if (emptyBlock(next)) caretAt(next);
+        else select(next);
+        closest(context()?.start, 'td, th')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        renderFormatState();
+    }
+
     // An empty line saves nothing, so it needs no undo step.
-    function lineAfter(block) {
+    function lineAfter(block, side = 'after') {
         const line = document.createElement('p');
         line.append(document.createElement('br'));
-        block.after(line);
+        block[side](line);
         caretAt(line);
         line.scrollIntoView({ block: 'nearest' });
         renderFormatState();
     }
 
-    // True when nothing but the rest of this visual line is left in the block.
-    function onLastLine(range, block) {
+    // True when nothing but the rest of this visual line is left in the block, or before the caret in it.
+    function onEdgeLine(range, block, first) {
         const rest = document.createRange();
-        rest.setStart(range.endContainer, range.endOffset);
-        rest.setEnd(block, block.childNodes.length);
-        if (/\n./.test(rest.toString())) return false;
+        rest.selectNodeContents(block);
+        if (first) rest.setEnd(range.startContainer, range.startOffset);
+        else rest.setStart(range.endContainer, range.endOffset);
+        if ((first ? /\n/ : /\n./).test(rest.toString())) return false;
         const rects = Array.from(rest.getClientRects()).filter((rect) => rect.height);
         if (!rects.length) return true;
-        return Math.max(...rects.map((rect) => rect.top)) - rects[0].top < rects[0].height * 0.7;
+        const tops = rects.map((rect) => rect.top);
+        const own = first ? rects[rects.length - 1] : rects[0];
+        return (first ? own.top - Math.min(...tops) : Math.max(...tops) - own.top) < own.height * 0.7;
+    }
+
+    // Nothing can be typed above a quote, code block or table that starts the document.
+    function leaveUpwards(event, ctx) {
+        let block = ctx.start;
+        while (block && block.parentNode !== editor()) block = block.parentNode;
+        if (!block || !/^(PRE|BLOCKQUOTE|TABLE)$/.test(block.nodeName) || block.previousElementSibling) return;
+        if (!ctx.range.collapsed || !onEdgeLine(ctx.range, block, true)) return;
+        event.preventDefault();
+        lineAfter(block, 'before');
     }
 
     // A quote, code block or table that ends the document would otherwise trap the caret.
@@ -1113,7 +1298,7 @@
         while (block && block.parentNode !== editor()) block = block.parentNode;
         if (!block || !/^(PRE|BLOCKQUOTE|TABLE)$/.test(block.nodeName)) return;
         const next = block.nextElementSibling;
-        if (!force && (next || !ctx.range.collapsed || !onLastLine(ctx.range, block))) return;
+        if (!force && (next || !ctx.range.collapsed || !onEdgeLine(ctx.range, block))) return;
         event.preventDefault();
         if (force && next && emptyBlock(next)) {
             caretAt(next);
@@ -1125,11 +1310,13 @@
     function onKeydown(event) {
         if (event.isComposing || event.keyCode === 229 || event.altKey || event.defaultPrevented) return;
         const modifier = event.metaKey || event.ctrlKey;
-        if (event.shiftKey && (modifier || event.key !== 'Enter')) return;
-        if (event.key !== 'Enter' && !(event.key === 'ArrowDown' && !modifier)) return;
+        if (event.shiftKey && (modifier || !/^(Enter|Tab)$/.test(event.key))) return;
+        if (event.key !== 'Enter' && !(/^(ArrowDown|ArrowUp|Tab)$/.test(event.key) && !modifier)) return;
         const ctx = context();
         if (!ctx) return;
-        if (event.key === 'Enter' && !modifier) {
+        if (event.key === 'Tab') onTab(event, ctx);
+        else if (event.key === 'ArrowUp') leaveUpwards(event, ctx);
+        else if (event.key === 'Enter' && !modifier) {
             if (ctx.pre) {
                 // Safari would split the code into two blocks.
                 if (blockRichMutation(event)) return;
@@ -1192,11 +1379,11 @@
         const rows = menu.kind === 'style'
             ? STYLES.map(([id, name, , keys]) => ({ id, name, keys, role: 'menuitemradio', checked: style === id }))
             : MORE.filter(([id]) => {
-                if (id === 'taskList' && state.preferences.flavor !== 'GFM') return false;
+                if (/^(taskList|table)$/.test(id) && state.preferences.flavor !== 'GFM') return false;
                 const button = Array.from(document.querySelectorAll('.format-tool[data-command]'))
                     .find((tool) => (TOOLBAR_COMMAND_IDS[tool.dataset.command] || tool.dataset.command) === id);
                 return !button?.getClientRects().length;
-            }).map(([id, name, keys]) => ({ id, name, keys, role: ['rule', 'link', 'replaceClipboard'].includes(id) ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
+            }).map(([id, name, keys]) => ({ id, name, keys, role: ['image', 'link', 'replaceClipboard', 'rule', 'table'].includes(id) ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
         const reasons = new Set();
         menu.panel.replaceChildren(...rows.map((row) => {
             const item = document.createElement('button');
@@ -1338,6 +1525,11 @@
         bindMenu('more', elements.moreFormatButton, elements.moreFormatMenu);
         editor().addEventListener('keydown', onKeydown);
         editor().addEventListener('input', renumberAfterUndo, true);
+        editor().addEventListener('input', onTyped);
+        document.addEventListener('keydown', () => waiting && finishTyped(), true);
+        // Dictation and the like can insert more without a key press. By now the browser has settled
+        // where that goes, so leave what was typed alone.
+        document.addEventListener('beforeinput', () => { waiting = null; }, true);
         document.addEventListener('keydown', onMenuKeydown, true);
         const dismiss = (event) => {
             if (openMenu && !openMenu.panel.contains(event.target) && !openMenu.trigger.contains(event.target)) close({ restore: false });

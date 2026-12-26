@@ -111,6 +111,12 @@ const SourcePreservation = (() => {
         return { source, blocks, trailing: parts.trailing };
     }
 
+    // A link that shows its own address needs no brackets. One that was written with them keeps them.
+    const bareLinks = (markdown, written = '') => markdown.replace(/\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
+        const text = label.replace(/\\(.)/g, '$1');
+        return [text, `http://${text}`, `mailto:${text}`].includes(address) && !written.includes(link) ? text : link;
+    });
+
     // Restrict a changed block to a single contiguous edit where the canonical
     // and original text give an unambiguous location. Rendering the result
     // verifies that source delimiters still have the intended meaning.
@@ -145,8 +151,10 @@ const SourcePreservation = (() => {
             }
         }
         if (location < 0 || (!best && old.raw !== before)) return null;
-        const patched = old.raw.slice(0, location) + added + old.raw.slice(location + removed.length);
-        return render(patched) === after ? patched : null;
+        const patch = text => old.raw.slice(0, location) + text + old.raw.slice(location + removed.length);
+        const bare = bareLinks(added);
+        if (bare !== added && render(patch(bare)) === after) return patch(bare);
+        return render(patch(added)) === after ? patch(added) : null;
     }
 
     // The source of each top-level item: its marker, its text and the space after it.
@@ -239,7 +247,9 @@ const SourcePreservation = (() => {
     }
 
     // The usual spelling, unless it would read back as something else and marking up all the text helps.
-    function spell({ nodes, canonical }, render, literal) {
+    function spell({ nodes, canonical, old }, render, literal) {
+        const bare = bareLinks(canonical, old?.raw);
+        if (bare !== canonical && render(bare) === canonical) return bare;
         if (!literal || render(canonical) === canonical) return canonical;
         const container = document.createElement('div');
         nodes.forEach(node => container.append(node.cloneNode(true)));
