@@ -387,6 +387,39 @@ function sanitizeHtml(html, { preserveStyles = false } = {}) {
 // In a list with blank lines between its items, the checkbox sits in the item's first paragraph.
 const TASK_BOX = 'li > input[type="checkbox"], li > p:first-child > input[type="checkbox"]';
 
+// Set while the text is written with every mark that could mean something in Markdown.
+let markEverything = false;
+
+/** Marks up typed text that Markdown would read as something else, so it stays text. Turndown covers
+ *  most of it, but leaves out a marker with nothing after it yet, tags, character codes, addresses,
+ *  ~single tildes~ and the line under a table's header. */
+function escapeTypedText(text, escape, isGfm) {
+    if (markEverything) {
+        // Marked skips bold and italics between < and >, even after a backslash.
+        return text.replace(/[\\`*_~[\]<>&|@#:]/g, (mark) => (mark === '<' ? '&lt;' : `\\${mark}`)).replace(/^[-+=]/, '\\$&')
+            .replace(/^(\d+)([.)])/, '$1\\$2').replace(/www\./gi, (start) => `${start.slice(0, 3)}\\.`);
+    }
+    let result = escape(text).replace(/&(?=#?\w+;)/g, '\\&');
+    const lastEnd = result.lastIndexOf('>');
+    result = result
+        .replace(/<(?=[a-z/!?]|[^\s<>@]+@)/gi, (mark, at) => (!at || at < lastEnd ? '\\<' : mark))
+        .replace(/^(#{1,6}|\+)(?=\s|$)/, '\\$1')
+        .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2');
+    if (!isGfm) return result;
+    const opening = text.match(/(^|[^~])~~?[^\s~]/);
+    if (opening && /[^\s~]~~?(?!~)/.test(text.slice(opening.index + opening[0].length - 1))) result = escapeEach(result, '~');
+    return result
+        .replace(/^(?=[^-]*-)[|:][|: -]*$/, '\\$&')
+        .replace(/(https?|ftp)(?=:\/\/[a-z0-9-])/gi, '$1\\')
+        .replace(/(www)(?=\.[a-z0-9-])/gi, '$1\\')
+        .replace(/([a-z0-9._+-])(?=@[a-z0-9-]+\.[a-z0-9-])/gi, '$1\\');
+}
+
+/** Puts a backslash before each `character` that doesn't have one. */
+function escapeEach(markdown, character) {
+    return markdown.replace(new RegExp(`(\\\\*)\\${character}`, 'g'), (found, slashes) => (slashes.length % 2 ? found : `${slashes}\\${character}`));
+}
+
 function createTurndownService() {
     if (typeof TurndownService === 'undefined') return null;
     const fencedPreReplacement = (node, options) => {
@@ -410,9 +443,31 @@ function createTurndownService() {
         }
     });
 
-    if (state.preferences.flavor === 'GFM' && typeof turndownPluginGfm !== 'undefined') {
+    const isGfm = state.preferences.flavor === 'GFM';
+    if (isGfm && typeof turndownPluginGfm !== 'undefined') {
         service.use(turndownPluginGfm.gfm);
+        service.addRule('paperTableCell', {
+            filter: ['th', 'td'],
+            replacement: (content, node) => `${node.previousSibling ? ' ' : '| '}${escapeEach(content, '|')} |`
+        });
     }
+
+    const escape = service.escape.bind(service);
+    service.escape = (text) => escapeTypedText(text, escape, isGfm);
+
+    // Text inside a link can't become another link, so an address there needs no marks.
+    const { inlineLink } = service.options.rules;
+    service.addRule('paperLink', {
+        filter: inlineLink.filter,
+        replacement: (content, node, options) => inlineLink.replacement(
+            content.replace(/(https?|ftp|www)\\(?=:\/\/|\.)/gi, '$1').replace(/([a-z0-9._+-])\\(?=@)/gi, '$1'), node, options)
+    });
+
+    service.addRule('paperHeading', {
+        filter: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+        // Number signs at the end of a heading would be left out of it.
+        replacement: (content, node) => `\n\n${'#'.repeat(Number(node.nodeName[1]))} ${content.replace(/(^|\s)(#+)$/, '$1\\$2')}\n\n`
+    });
 
     service.addRule('paperListItem', {
         filter: 'li',
@@ -954,6 +1009,16 @@ function findSourceOnlyMarkdown(markdown) {
             if (Array.isArray(value)) {
                 value.forEach(countHtmlTokens);
                 return;
+/** The same document with every mark that could mean something written as text. */
+function literalMarkdown(root) {
+    markEverything = true;
+    try {
+        return richHtmlToMarkdown(root);
+    } finally {
+        markEverything = false;
+    }
+}
+
             }
             if (!value || typeof value !== 'object') return;
             if (value.type === 'html') {
@@ -1070,7 +1135,8 @@ function showSourceGuard(mode, { focus = false } = {}) {
     guard.append(copy, actions);
     state.sourceGuardMode = mode;
     elements.richHelpButton.setAttribute('aria-expanded', 'false');
-    if (focus) safe.focus();
+    // Not a button: this can appear while someone types, and the next space would press it.
+    if (focus) guard.focus();
 }
 
 function blockRichMutation(event) {
@@ -1086,9 +1152,24 @@ function setActionEnabled(button, enabled) {
     if (enabled) button.removeAttribute('aria-disabled');
     else button.setAttribute('aria-disabled', 'true');
 }
+    nameSourceGuard(false);
 
 // innerText only separates blocks while the editor is on screen. In Markdown mode it is hidden.
 function documentText() {
+// The warning takes the focus, so it needs a name of its own.
+function nameSourceGuard(isWarning) {
+    const guard = elements.sourceGuard;
+    guard.toggleAttribute('tabindex', isWarning);
+    if (isWarning) {
+        guard.tabIndex = -1;
+        guard.setAttribute('aria-labelledby', 'sourceGuardTitle');
+        guard.setAttribute('aria-describedby', 'sourceGuardDetail');
+    } else {
+        guard.removeAttribute('aria-labelledby');
+        guard.removeAttribute('aria-describedby');
+    }
+}
+
     const root = elements.richEditor;
     if (root.getClientRects().length) return root.innerText || '';
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -1101,6 +1182,7 @@ function documentText() {
         const parent = node.parentElement.closest('p, div, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote');
         if (block && parent !== block) text += '\n';
         text += node.data;
+    nameSourceGuard(!['help', 'converted'].includes(mode));
         block = parent;
     }
     return text;
@@ -1129,8 +1211,10 @@ function playEmptyEntrance() {
     empty.classList.remove('is-entering');
     void empty.offsetWidth;
     empty.classList.add('is-entering');
+    title.id = 'sourceGuardTitle';
 }
 
+    detail.id = 'sourceGuardDetail';
 function renderEmptyState() {
     const isEmpty = !state.markdown && !elements.richEditor.innerText.trim();
     const show = isEmpty && !elements.richPane.classList.contains('is-focused');
@@ -1335,7 +1419,7 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     const previousMarkdown = state.markdown;
     if (!replacing && sourcePreservationCheckpoint?.source === previousMarkdown && sourcePreservationBlockedSource !== previousMarkdown) {
         const next = SourcePreservation.preserve(sourcePreservationCheckpoint,
-            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown, { history });
+            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown, { history, literal: literalMarkdown });
         if (!next && state.sourceOnlySnapshot === null) {
             // Keep the exact source if the proposed Markdown cannot be matched
             // to the edited view, and require the same explicit conversion

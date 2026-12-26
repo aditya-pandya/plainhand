@@ -238,6 +238,15 @@ const SourcePreservation = (() => {
         }
     }
 
+    // The usual spelling, unless it would read back as something else and marking up all the text helps.
+    function spell({ nodes, canonical }, render, literal) {
+        if (!literal || render(canonical) === canonical) return canonical;
+        const container = document.createElement('div');
+        nodes.forEach(node => container.append(node.cloneNode(true)));
+        const raw = literal(container);
+        return render(raw) === canonical ? raw : canonical;
+    }
+
     // Undo brings back blocks whose original spelling was replaced. Undo retraces the edits, so the
     // block returns to the same place in the document.
     const placeOf = (index, block) => `${index} ${block.canonical}`;
@@ -254,7 +263,7 @@ const SourcePreservation = (() => {
         }
     }
 
-    function preserve(checkpoint, root, convert, render, { history = false } = {}) {
+    function preserve(checkpoint, root, convert, render, { history = false, literal = null } = {}) {
         // Code blocks can't hold a picture or a link, so saving would lose the picture or the address.
         if (root.querySelector('pre img, pre a[href]')) return null;
         const previous = checkpoint.blocks.map(({ written, ...block }) => ({ ...block, raw: written ?? block.raw }));
@@ -303,7 +312,7 @@ const SourcePreservation = (() => {
                 return;
             }
             block.raw = history ? lost.raws.get(placeOf(index, block)) : undefined;
-            block.raw ??= (old && patchBlock(old, block, render)) ?? (listTag(block) ? fromLists(block.canonical, render) : null) ?? block.canonical;
+            block.raw ??= (old && patchBlock(old, block, render)) ?? (listTag(block) ? fromLists(block.canonical, render) : null) ?? spell(block, render, literal);
         });
         separateLists(next, render);
         previous.forEach((block, index) => {
