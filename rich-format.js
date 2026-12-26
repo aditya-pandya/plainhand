@@ -331,24 +331,42 @@
 
     const isBlock = (node) => /^(BLOCKQUOTE|DIV|H[1-6]|HR|INPUT|LI|OL|P|PRE|TABLE|UL)$/.test(node?.nodeName);
 
-    // The selected lines of text, each as a range. A list item's nested list is not part of its line.
-    function selectedLines(range) {
+    // The lines of text in a block, each as a range. Nested blocks and line breaks end a line, even
+    // when the break sits inside bold or a link.
+    function linesOf(block) {
         const lines = [];
-        const hasContent = (node) => /\S/.test(node.textContent) || node.nodeName === 'IMG' || Boolean(node.querySelector?.('img'));
-        const blocks = Array.from(editor().querySelectorAll(`p, div, li, blockquote, ${HEADING}`)).filter((block) => range.intersectsNode(block));
-        [editor(), ...blocks].forEach((block) => {
-            for (let node = block.firstChild; node; node = node.nextSibling) {
-                if (isBlock(node) || !hasContent(node)) continue;
-                const line = lineRange(node, node, (other) => isBlock(other) || other.nodeName === 'BR');
-                node = line.endContainer.childNodes[line.endOffset - 1];
-                if (range.compareBoundaryPoints(Range.END_TO_START, line) >= 0 || range.compareBoundaryPoints(Range.START_TO_END, line) <= 0) continue;
-                const part = line.cloneRange();
-                if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
-                if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
-                if (hasContent(part.cloneContents())) lines.push(line);
+        let first = null;
+        let last = null;
+        const finish = () => {
+            if (first) {
+                const line = document.createRange();
+                line.setStartBefore(first);
+                line.setEndAfter(last);
+                lines.push(line);
             }
+            first = last = null;
+        };
+        const walk = (parent) => parent.childNodes.forEach((node) => {
+            if (isBlock(node) || node.nodeName === 'BR') finish();
+            else if (node.nodeType === Node.TEXT_NODE || node.nodeName === 'IMG') {
+                first ??= node;
+                last = node;
+            } else walk(node);
         });
-        return lines.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+        walk(block);
+        finish();
+        return lines;
+    }
+
+    function selectedLines(range) {
+        const blocks = Array.from(editor().querySelectorAll(`p, div, li, blockquote, ${HEADING}`)).filter((block) => range.intersectsNode(block));
+        return [editor(), ...blocks].flatMap(linesOf).filter((line) => {
+            if (range.compareBoundaryPoints(Range.END_TO_START, line) >= 0 || range.compareBoundaryPoints(Range.START_TO_END, line) <= 0) return false;
+            const part = line.cloneRange();
+            if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
+            if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
+            return /\S/.test(textIn(part));
+        }).sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
     }
 
     // What a tool acts on. A selection that only touches the end of the line above, or the start of
@@ -365,7 +383,8 @@
         const late = range.compareBoundaryPoints(Range.END_TO_END, last) > 0;
         if (early) range.setStart(lines[0].startContainer, lines[0].startOffset);
         if (late) range.setEnd(last.endContainer, last.endOffset);
-        if (early || late) ctx.scope = context(range);
+        // Selected code or a table cell isn't a line, and must not be left out quietly.
+        if ((early || late) && textIn(range).replace(/\s/g, '') === textIn(ctx.range).replace(/\s/g, '')) ctx.scope = context(range);
         return ctx.scope;
     }
 
@@ -471,6 +490,16 @@
     }
 
     function codeBlockOff(pre) {
+        if (!/\S/.test(pre.textContent)) {
+            // Browsers can't keep the caret in an empty block they change, so give it a letter first.
+            pre.querySelectorAll('code').forEach((code) => code.removeAttribute('class'));
+            select(pre);
+            exec('insertText', 'x');
+            exec('removeFormat');
+            exec('formatBlock', 'p');
+            exec('delete');
+            return;
+        }
         keepSelection(() => {
             // Highlighting makes the code a block of its own, which the commands would then keep.
             pre.querySelectorAll('code').forEach((code) => code.removeAttribute('class'));
@@ -483,8 +512,22 @@
                 selectRange(rest);
                 exec('delete');
             }
-            select(pre);
+            // From the first character to the last. The edges of the block itself would also take in
+            // the end of a code block just above it.
+            const selectCode = () => {
+                const range = document.createRange();
+                const from = findPlace({ ...textPlace(pre, 0), next: true });
+                const to = findPlace({ ...textPlace(pre, pre.childNodes.length), next: false, gap: 0 });
+                range.selectNodeContents(pre);
+                if (/\S/.test(pre.textContent) && from && to) {
+                    range.setStart(...from);
+                    range.setEnd(...to);
+                }
+                selectRange(range);
+            };
+            selectCode();
             exec('removeFormat');
+            selectCode();
             exec('formatBlock', 'p');
         });
     }
@@ -513,9 +556,9 @@
     }
 
     // The text and tags on the same line as these two nodes.
-    function lineRange(first, last, isEdge = isBlock) {
-        while (first.previousSibling && !isEdge(first.previousSibling)) first = first.previousSibling;
-        while (last.nextSibling && !isEdge(last.nextSibling)) last = last.nextSibling;
+    function lineRange(first, last) {
+        while (first.previousSibling && !isBlock(first.previousSibling)) first = first.previousSibling;
+        while (last.nextSibling && !isBlock(last.nextSibling)) last = last.nextSibling;
         const range = document.createRange();
         range.setStartBefore(first);
         range.setEndAfter(last);
@@ -822,8 +865,9 @@
     }
 
     function onKeydown(event) {
-        if (event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey || event.defaultPrevented) return;
+        if (event.isComposing || event.keyCode === 229 || event.altKey || event.defaultPrevented) return;
         const modifier = event.metaKey || event.ctrlKey;
+        if (event.shiftKey && (modifier || event.key !== 'Enter')) return;
         if (event.key !== 'Enter' && !(event.key === 'ArrowDown' && !modifier)) return;
         const ctx = context();
         if (!ctx) return;
@@ -833,7 +877,7 @@
                 if (blockRichMutation(event)) return;
                 event.preventDefault();
                 edit(() => exec('insertLineBreak'));
-            } else if (ctx.range.collapsed && !ctx.cell) onEnter(event, ctx);
+            } else if (ctx.range.collapsed && !ctx.cell && !event.shiftKey) onEnter(event, ctx);
         } else leaveBlock(event, ctx, event.key === 'Enter');
     }
 
@@ -861,7 +905,7 @@
         const range = richSelectionRange();
         if (range) lastRange = insideBlocks(range);
         // With the selection gone, the buttons keep showing what they will act on.
-        else if (lastRange && document.activeElement?.closest('.edit-header, .format-menu')) return;
+        else if (currentRange() && document.activeElement?.closest('.edit-header, .format-menu')) return;
         const ctx = range ? context() : null;
         document.querySelectorAll('.format-tool[data-command]').forEach((button) => {
             const id = TOOLBAR_COMMAND_IDS[button.dataset.command] || button.dataset.command;

@@ -234,19 +234,20 @@ const SourcePreservation = (() => {
 
     function remember(lost, index, block) {
         const key = placeOf(index, block);
-        const raw = block.written ?? block.raw;
-        lost.length += key.length + raw.length - (lost.raws.has(key) ? key.length + lost.raws.get(key).length : 0);
+        lost.length += key.length + block.raw.length - (lost.raws.has(key) ? key.length + lost.raws.get(key).length : 0);
         lost.raws.delete(key);
-        lost.raws.set(key, raw);
-        for (const [oldest, text] of lost.raws) {
+        lost.raws.set(key, block.raw);
+        for (const [oldest, raw] of lost.raws) {
             if (lost.raws.size <= 300 && lost.length <= 2e6) break;
             lost.raws.delete(oldest);
-            lost.length -= oldest.length + text.length;
+            lost.length -= oldest.length + raw.length;
         }
     }
 
     function preserve(checkpoint, root, convert, render, { history = false } = {}) {
-        const previous = checkpoint.blocks;
+        // Code blocks can't hold a picture, so saving would lose it.
+        if (root.querySelector('pre img')) return null;
+        const previous = checkpoint.blocks.map(({ written, ...block }) => ({ ...block, raw: written ?? block.raw }));
         const next = editorBlocks(root, convert, previous);
         const unmatched = new Set(previous);
         const byNode = new Map(previous.flatMap(block => block.nodes.map(node => [node, block])));
@@ -288,7 +289,7 @@ const SourcePreservation = (() => {
         next.forEach((block, index) => {
             const { old } = block;
             if (kept.has(old)) {
-                block.raw = old.written ?? old.raw;
+                block.raw = old.raw;
                 return;
             }
             block.raw = history ? lost.raws.get(placeOf(index, block)) : undefined;
@@ -296,7 +297,7 @@ const SourcePreservation = (() => {
         });
         separateLists(next, render);
         previous.forEach((block, index) => {
-            if (!kept.has(block) && (block.written ?? block.raw) !== block.canonical) remember(lost, index, block);
+            if (!kept.has(block) && block.raw !== block.canonical) remember(lost, index, block);
         });
         const leading = previous[0]?.gap ?? checkpoint.trailing;
         let trailing = previous.length ? checkpoint.trailing : '';

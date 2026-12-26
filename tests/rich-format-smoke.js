@@ -107,6 +107,12 @@ const CASES = [
   ['heading over a picture', 'one\n\n![cat](cat.png) tail\n\nlast', ['p', 0, 'p:nth-child(2)', 5], ['#h2'], '## one\n\n## ![cat](cat.png) tail\n\nlast'],
   ['heading above a nested list', '- a\n- hotel\n    - jolly', ['li:nth-child(2)', 5, 5], ['#h2'], '- a\n\n## hotel\n\n- jolly'],
   ['code with empty last lines becomes text', '```\none\n\n\n```\n\nz', ['pre', 1, 1], ['#paragraph'], 'one\n\nz'],
+  ['one of two code blocks becomes text', '```\none\n```\n\n```\ntwo\n```', ['pre:nth-of-type(2)', 1, 1], ['#paragraph'], '```\none\n```\n\ntwo'],
+  ['Shift and Enter in code', '```\nab\n```', ['pre', 1, 1], ['Shift+Enter', '=X'], '```\na\nXb\n```'],
+  ['heading on the second line inside bold', '**one\n~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
+  ['a line break after struck text', 'a ~~gone~~ b', ['del', 4, 4], ['Shift+Enter', '=x'], 'a ~~gone~~  \nx b'],
+  ['a label deleted before a paragraph', '- [x] done\n\nnext', ['li', 1, 5], ['Backspace', '=new'], '- [x] new\n\nnext'],
+  ['a picture is not lost in a code block', '```\nriver\n```\n\ntulip ![alfa](p.png)', ['pre', 3, 'p', 5], ['Backspace'], '```\nriver\n```\n\ntulip ![alfa](p.png)', { refused: true }],
 ];
 
 async function main() {
@@ -117,7 +123,7 @@ async function main() {
     win.webContents.debugger.attach('1.3');
     await cdp(win, 'Emulation.setFocusEmulationEnabled', { enabled: true });
     await js(win, "if (state.view === 'reader') closeReader();");
-    for (const [name, markdown, at, steps, expected, { undo = 30 } = {}] of CASES) {
+    for (const [name, markdown, at, steps, expected, { undo = 30, refused = false } = {}] of CASES) {
       await js(win, `(() => {
         if (activeFormat() !== 'rich') setEditFormat('rich');
         hideSourceGuard();
@@ -135,7 +141,7 @@ async function main() {
       })()`);
       for (const step of steps) { await perform(win, step); await settle(win); }
       const result = await js(win, '({ markdown: state.markdown, warned: !elements.sourceGuard.hidden, stable: canonicalMarkdown(state.markdown) === richHtmlToMarkdown() })');
-      assert.equal(result.warned, false, `${name}: the edit should be kept, got ${JSON.stringify(result.markdown)}`);
+      assert.equal(result.warned, refused, `${name}: the edit should be ${refused ? 'refused' : 'kept'}, got ${JSON.stringify(result.markdown)}`);
       assert.equal(result.markdown, expected, name);
       assert.ok(result.stable, `${name}: the page should match its saved Markdown`);
       for (let n = 0; n < undo && await js(win, 'state.markdown') !== markdown; n += 1) { win.webContents.undo(); await settle(win); }

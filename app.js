@@ -486,24 +486,32 @@ function lastContentNode(block) {
 // Editing leaves text in pieces: bare spans, bold next to bold, bold inside code. Markdown has no
 // way to write those, so put them together.
 function joinPieces(root) {
-    // Code holds plain text only. A line break splits it, because inline code can't have one. An
-    // image or a link stays, so the source check refuses the edit instead of losing it.
+    // Code holds plain text only. In a line of text, a line break, a picture or a link splits the
+    // code around it, because Markdown can't have those inside.
     root.querySelectorAll('code').forEach((code) => {
-        if (!code.firstElementChild || code.querySelector('img, a[href]')) return;
-        if (!code.querySelector('br')) {
+        if (!code.firstElementChild) return;
+        if (code.closest('pre') || !code.querySelector('br, img, a[href]')) {
             code.textContent = code.textContent;
             return;
         }
-        const lines = [''];
+        const parts = [];
         const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         while (walker.nextNode()) {
-            if (walker.currentNode.nodeName === 'BR') lines.push('');
-            else lines[lines.length - 1] += walker.currentNode.data || '';
+            const node = walker.currentNode;
+            const link = node.parentNode.closest('code a[href]');
+            const last = parts[parts.length - 1];
+            if (/^(BR|IMG)$/.test(node.nodeName)) parts.push({ node, link });
+            else if (node.nodeType !== Node.TEXT_NODE) continue;
+            else if (last && !last.node && last.link === link) last.text += node.data;
+            else parts.push({ text: node.data, link });
         }
-        code.replaceWith(...lines.flatMap((text, index) => {
-            const part = document.createElement('code');
-            part.textContent = text;
-            return [...(index ? [document.createElement('br')] : []), ...(text ? [part] : [])];
+        code.replaceWith(...parts.map(({ node, text, link }) => {
+            const part = node || document.createElement('code');
+            if (!node) part.textContent = text;
+            if (!link) return part;
+            const copy = link.cloneNode(false);
+            copy.append(part);
+            return copy;
         }));
     });
     root.querySelectorAll('span:not([style])').forEach((span) => span.replaceWith(...span.childNodes));
@@ -516,8 +524,24 @@ function joinPieces(root) {
             node.nextSibling.remove();
         }
     });
+    // Markdown can't end or start bold, a strike or a link with a line break.
+    Array.from(root.querySelectorAll('strong, b, em, i, del, s, strike, u, a[href]')).reverse().forEach((node) => {
+        while (node.childNodes.length > 1 && node.lastChild.nodeName === 'BR') node.after(node.lastChild);
+        while (node.childNodes.length > 1 && node.firstChild.nodeName === 'BR') node.before(node.firstChild);
+    });
     // Browsers leave a list inside the paragraph it came from, and an item inside the item above it.
     root.querySelectorAll('p > ul, p > ol').forEach((list) => list.parentNode?.nodeName === 'P' && list.parentNode.replaceWith(...list.parentNode.childNodes));
+    // A heading made from one line of a paragraph can stay inside it too.
+    new Set(Array.from(root.querySelectorAll('p > :is(h1, h2, h3, h4, h5, h6)'), (heading) => heading.parentNode)).forEach((block) => {
+        const parts = [];
+        Array.from(block.childNodes).forEach((node) => {
+            const isHeading = /^H[1-6]$/.test(node.nodeName);
+            const last = parts[parts.length - 1];
+            if (isHeading || last?.nodeName !== 'P') parts.push(isHeading ? node : document.createElement('p'));
+            if (!isHeading) parts[parts.length - 1].append(node);
+        });
+        block.replaceWith(...parts);
+    });
     Array.from(root.querySelectorAll('li > li')).reverse().forEach((item) => {
         const parent = item.parentNode;
         while (item.nextSibling && item.nextSibling.nodeName !== 'LI') item.append(item.nextSibling);
@@ -546,13 +570,8 @@ function joinPieces(root) {
 // to sit. An empty line, list item or task is not content yet, so it must not reach the
 // Markdown, or the source check below would reject the edit.
 function dropEditingFillers(root) {
-    // A task from the file stays when its label is deleted, unless it is the last thing in the
-    // document, where Markdown needs a label to show a checkbox.
-    const isLast = (block) => {
-        for (let node = block; node && node !== root; node = node.parentNode) if (node.nextElementSibling) return false;
-        return true;
-    };
-    const isKept = (block) => block.querySelector('input[data-empty-task]') || (block.querySelector('input[data-saved-task]') && !isLast(block));
+    // A task from the file stays when its label is deleted.
+    const isKept = (block) => block.querySelector('input[data-saved-task]');
     root.querySelectorAll('pre br').forEach((br) => br.replaceWith('\n'));
     joinPieces(root);
     // Making a list out of a heading leaves the list inside the heading.
@@ -597,11 +616,7 @@ function dropEditingFillers(root) {
 }
 
 function markSavedTasks(root) {
-    root.querySelectorAll(TASK_BOX).forEach((box) => {
-        const item = box.closest('li');
-        box.setAttribute('data-saved-task', '');
-        if (!/\S/.test(item.textContent) && !item.querySelector('img, hr, pre, table, li')) box.setAttribute('data-empty-task', '');
-    });
+    root.querySelectorAll(TASK_BOX).forEach((box) => box.setAttribute('data-saved-task', ''));
 }
 
 function richHtmlToMarkdown(root = elements.richEditor) {
@@ -619,7 +634,8 @@ function richHtmlToMarkdown(root = elements.richEditor) {
     });
     const normalized = sanitizeHtml(source.innerHTML, { preserveStyles: true });
     try {
-        return turndownService.turndown(normalized).trim();
+        // A checkbox with no label needs the space after it, or it reads as plain text.
+        return turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ');
     } catch (error) {
         console.error('Rich text conversion failed:', error);
         return root.innerText || root.textContent || '';
@@ -752,7 +768,7 @@ function toggleRichTask(box) {
     selection.removeAllRanges();
     selection.addRange(target);
     const done = document.execCommand('insertHTML', false,
-        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}${['data-empty-task', 'data-saved-task'].filter((name) => box.hasAttribute(name)).map((name) => ` ${name}=""`).join('')}>`);
+        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}${box.hasAttribute('data-saved-task') ? ' data-saved-task=""' : ''}>`);
     if (!done) {
         // Fallback without native history: mutate directly and sync.
         selection.removeAllRanges();
@@ -810,6 +826,7 @@ function renderRichFromMarkdown({ reuse = false } = {}) {
         code.setAttribute('data-asterism-code-language', safeCodeLanguage(code));
     });
     highlightCode(elements.richEditor);
+    renderFormatState();
 }
 
 let sourceOnlyCacheText = null;
