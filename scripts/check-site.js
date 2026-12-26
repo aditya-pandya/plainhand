@@ -85,6 +85,7 @@ async function main() {
     'app/app.js',
     'app/editor-commands.js',
     'app/browser-files.js',
+    'app/drafts.js',
     'app/source-preservation.js',
     'app/reading-edit.js',
     'app/rich-format.js',

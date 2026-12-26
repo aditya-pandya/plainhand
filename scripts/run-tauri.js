@@ -8,7 +8,7 @@ function syncStaticFrontend() {
   const outputDir = path.join(projectRoot, 'src-tauri', 'dist');
   const files = [
     'index.html', 'styles.css', 'app.js', 'clear-storage.html', 'favicon.svg',
-    'editor-commands.js', 'browser-files.js',
+    'editor-commands.js', 'browser-files.js', 'drafts.js',
     'source-preservation.js', 'reading-edit.js', 'rich-format.js', 'navigation.js', 'appearance.js',
     'recent-ui.js', 'appearance.css', 'navigation.css', 'recent-ui.css'
   ];

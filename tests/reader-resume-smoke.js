@@ -16,7 +16,7 @@ async function main() {
   let win = makeWindow(1100);
   const run = source => win.webContents.executeJavaScript(source);
   const settle = async () => { await run('document.fonts.ready.then(() => true)'); await pause(900); };
-  const stored = () => run('localStorage.getItem(STORAGE_KEYS.readingPosition)');
+  const stored = () => run(`localStorage.getItem('plainhand.draftPosition.' + browserDrafts.id)`);
   const visible = () => run(`(() => {
     const viewport = elements.readerView.getBoundingClientRect();
     const heading = [...elements.readerContent.querySelectorAll('h2')].find(node => node.textContent === 'Passage 50');
@@ -58,10 +58,10 @@ async function main() {
     // Simulate the previous release's authoritative snapshot, which had no positionId.
     await run(`window.confirm = () => true; state.preferences.autoSave = true; savePreferences();
       loadDocumentData({name:'legacy.md',content:${JSON.stringify(markdown)},kind:'markdown'});
-      const legacy = JSON.parse(localStorage.getItem(STORAGE_KEYS.draftSnapshot));
-      delete legacy.positionId;
-      localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(legacy));
-      localStorage.removeItem(STORAGE_KEYS.readingPosition);`);
+      const legacy = JSON.parse(localStorage.getItem('plainhand.draft.' + browserDrafts.id));
+      delete legacy.positionId; delete legacy.savedAt;
+      browserDrafts.clearAll(); sessionStorage.clear();
+      localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(legacy));`);
     await reload();
     await scroll(50); await settle();
     assert.equal(await visible(), true, 'legacy draft should be readable at a known passage');

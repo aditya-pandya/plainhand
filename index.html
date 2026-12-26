@@ -159,6 +159,7 @@
                         <div class="empty-actions">
                             <button class="empty-key" id="emptyPasteButton"><span>Paste from clipboard</span> <kbd>⌘V</kbd></button>
                             <button class="empty-key" id="emptyOpenButton"><span>Open a file…</span> <kbd>⌘O</kbd></button>
+                            <button class="empty-key" id="emptyDraftsButton" hidden><span>Saved drafts…</span></button>
                         </div>
                         <p class="empty-hint">or drop a .md, .txt or .html file anywhere</p>
                     </div>
@@ -212,6 +213,10 @@
                 </div>
                 <p class="settings-help">Light and dark themes apply whenever that appearance is active, including Auto.</p>
                 <div id="settingsRows"></div>
+                <section class="saved-drafts" id="savedDrafts" aria-labelledby="savedDraftsHeading" hidden>
+                    <h3 class="settings-subhead" id="savedDraftsHeading" tabindex="-1">Saved drafts</h3>
+                    <ul class="draft-list" id="draftList"></ul>
+                </section>
                 <div class="setting-row">
                     <span>Saved data</span>
                     <button class="setting-option setting-danger" id="clearSavedButton">Clear all</button>
@@ -260,6 +265,7 @@
 
     <script src="editor-commands.js"></script>
     <script src="browser-files.js"></script>
+    <script src="drafts.js"></script>
     <script src="source-preservation.js"></script>
     <script src="appearance.js"></script>
     <script src="navigation.js"></script>

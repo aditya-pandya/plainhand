@@ -55,7 +55,7 @@ async function main() {
     }
     await evaluate(win, `setDocumentFromMarkdown(${JSON.stringify(fixture)})`);
     assert.equal(await evaluate(win, 'elements.hintText.dataset.state'), 'saved', 'fresh autosaved content should be saved');
-    assert.equal(await evaluate(win, `localStorage.getItem('inkdown.doc')`), fixture, 'saved state should accompany persisted content');
+    assert.equal(await evaluate(win, `JSON.parse(localStorage.getItem('plainhand.draft.' + browserDrafts.id)).markdown`), fixture, 'saved state should accompany persisted content');
     await evaluate(win, `setPreference('autoSave', false)`);
     assert.equal(await evaluate(win, 'elements.hintText.dataset.state'), 'unsaved', 'content with autosave off should be unsaved');
 
@@ -105,7 +105,7 @@ async function main() {
     const settle = () => evaluate(win, `new Promise(resolve => setTimeout(resolve, 380))`);
     const option = (theme) => `document.querySelector('[data-setting-key="lightTheme"][data-setting-value="${theme}"]')`;
     const snapshot = () => evaluate(win, `({markdown: state.markdown, source: getMarkdownEditorText(),
-      saved: localStorage.getItem('inkdown.doc'), status: elements.hintText.dataset.state,
+      saved: localStorage.getItem('plainhand.draft.' + browserDrafts.id), status: elements.hintText.dataset.state,
       prefs: localStorage.getItem('inkdown.prefs')})`);
     await evaluate(win, `setPreference('appearance', 'light'); setPreference('lightTheme', 'paper')`);
     await settle();

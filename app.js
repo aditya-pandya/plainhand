@@ -132,6 +132,10 @@ const elements = {
     emptyState: document.getElementById('emptyState'),
     emptyPasteButton: document.getElementById('emptyPasteButton'),
     emptyOpenButton: document.getElementById('emptyOpenButton'),
+    emptyDraftsButton: document.getElementById('emptyDraftsButton'),
+    savedDrafts: document.getElementById('savedDrafts'),
+    savedDraftsHeading: document.getElementById('savedDraftsHeading'),
+    draftList: document.getElementById('draftList'),
     docName: document.getElementById('docName'),
     toast: document.getElementById('toast'),
     copyButton: document.getElementById('copyButton'),
@@ -1136,6 +1140,21 @@ function renderStatusHint() {
 
 let recoveryFailureAnnounced = false;
 
+// Reading window.localStorage itself can throw when storage is blocked, so look it up on every use.
+const storageArea = (name) => ({
+    get length() { return window[name].length; },
+    key: (index) => window[name].key(index),
+    getItem: (key) => window[name].getItem(key),
+    setItem: (key, value) => window[name].setItem(key, value),
+    removeItem: (key) => window[name].removeItem(key)
+});
+// In a browser every tab has its own draft. The Mac app has one window and keeps its single snapshot.
+const browserDrafts = !window.desktopBridge && window.PlainhandDrafts
+    ? window.PlainhandDrafts.create({
+        local: storageArea('localStorage'), session: storageArea('sessionStorage'), locks: navigator.locks || null, newId: newPositionId
+    })
+    : null;
+
 function persistDocument() {
     if (!state.preferences.autoSave) return;
     const previouslyFailed = state.recoveryWriteFailed;
@@ -1150,7 +1169,11 @@ function persistDocument() {
             lastSavedMarkdown: state.recoveredDocument ? state.recoveryLastSavedMarkdown : state.lastSavedMarkdown,
             lastDiskContent: state.recoveredDocument ? state.recoveryBaseline : state.lastDiskContent
         };
-        localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(snapshot));
+        if (browserDrafts) {
+            if (browserDrafts.write(snapshot).separate) announce('Also open in another tab · edits here are saved as a separate draft');
+        } else {
+            localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(snapshot));
+        }
         state.recoveryWriteFailed = false;
         recoveryFailureAnnounced = false;
     } catch (error) {
@@ -1163,7 +1186,7 @@ function persistDocument() {
         recoveryFailureAnnounced = true;
         announce('Draft not saved · Save to keep your changes');
     }
-    if (state.recoveryWriteFailed) return;
+    if (state.recoveryWriteFailed || browserDrafts) return;
     try {
         localStorage.setItem(STORAGE_KEYS.document, state.markdown);
         localStorage.setItem(STORAGE_KEYS.documentMeta, JSON.stringify({ name: state.currentFileName }));
@@ -1375,7 +1398,7 @@ function loadPreferences() {
     savePreferences();
 }
 
-function loadDocument() {
+function loadDocument({ migrate = true } = {}) {
     try {
         const current = localStorage.getItem(STORAGE_KEYS.document);
         if (current !== null) return current;
@@ -1391,7 +1414,7 @@ function loadDocument() {
         migrated = turndownService.turndown(sanitizeHtml(old.richText, { preserveStyles: true })).trim();
     }
     if (!migrated && typeof old.markdown === 'string') migrated = old.markdown;
-    if (state.preferences.autoSave) {
+    if (migrate && state.preferences.autoSave) {
         try {
             localStorage.setItem(STORAGE_KEYS.document, migrated);
         } catch (error) {
@@ -1590,6 +1613,7 @@ function openSettings() {
     state.settingsOpen = true;
     state.lastFocusedElement = document.activeElement;
     renderSettingsRows();
+    renderSavedDrafts({ fresh: true });
     elements.settingsOverlay.getAnimations?.().forEach((animation) => animation.cancel());
     elements.settingsOverlay.classList.remove('is-closing');
     elements.settingsOverlay.hidden = false;
@@ -1751,7 +1775,9 @@ function flushReadingPosition({ force = false } = {}) {
     const position = readerPositionSnapshot();
     if (!position) return;
     try {
-        localStorage.setItem(STORAGE_KEYS.readingPosition, JSON.stringify({ version: 1, positionId: state.positionId, ...position }));
+        const saved = { version: 1, positionId: state.positionId, ...position };
+        if (browserDrafts) browserDrafts.savePosition(saved);
+        else localStorage.setItem(STORAGE_KEYS.readingPosition, JSON.stringify(saved));
     } catch (error) { /* resume is optional */ }
 }
 
@@ -2303,10 +2329,9 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     closeReader();
     refreshOutline();
     try {
-        localStorage.removeItem(STORAGE_KEYS.document);
-        localStorage.removeItem(STORAGE_KEYS.documentMeta);
-        localStorage.removeItem(STORAGE_KEYS.draftSnapshot);
-        localStorage.removeItem(STORAGE_KEYS.readingPosition);
+        if (browserDrafts) browserDrafts.clear();
+        else [STORAGE_KEYS.document, STORAGE_KEYS.documentMeta, STORAGE_KEYS.draftSnapshot, STORAGE_KEYS.readingPosition]
+            .forEach((key) => localStorage.removeItem(key));
     } catch (error) {
         console.warn('Unable to clear the saved document:', error);
     }
@@ -2318,6 +2343,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
         }, 8000);
     }
     renderClearState();
+    renderEmptyDrafts();
     playClearFade(ghosts);
     renderStatusHint();
     refreshFind({ reset: true });
@@ -2371,6 +2397,7 @@ function handleClear() {
 async function clearSavedData() {
     try {
         Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+        browserDrafts?.clearAll();
     } catch (error) {
         console.warn('Unable to clear saved data:', error);
         state.recoveryWriteFailed = true;
@@ -4156,6 +4183,7 @@ function bindEvents() {
         button.addEventListener('click', pasteFromClipboard);
     });
     elements.emptyOpenButton.addEventListener('click', openDocument);
+    elements.emptyDraftsButton.addEventListener('click', showSavedDrafts);
     elements.copyButton.addEventListener('click', copyMarkdown);
     elements.copyFormattedButton.addEventListener('click', copyFormatted);
     elements.jumpButton.addEventListener('click', toggleJump);
@@ -4232,6 +4260,213 @@ function bindChromeMotion() {
     }, { capture: true, passive: true });
 }
 
+// ---- Drafts ----
+
+/** Show a stored draft. It stays detached from any file until that file is opened again. */
+function restoreDraft(snapshot) {
+    state.currentFileName = typeof snapshot.name === 'string' ? snapshot.name : '';
+    state.recoveredDocument = true;
+    state.recoveredSourcePath = typeof snapshot.filePath === 'string' ? snapshot.filePath : '';
+    state.recoveryBaseline = typeof snapshot.lastDiskContent === 'string' ? snapshot.lastDiskContent : null;
+    state.recoveryLastSavedMarkdown = typeof snapshot.lastSavedMarkdown === 'string' ? snapshot.lastSavedMarkdown : '';
+    state.recoveryKind = typeof snapshot.kind === 'string' ? snapshot.kind : '';
+    setDocumentFromMarkdown(snapshot.markdown, { persist: false });
+    state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;
+    state.lastDiskContent = state.recoveryBaseline ?? '';
+    if (typeof snapshot.positionId === 'string' && snapshot.positionId) state.positionId = snapshot.positionId;
+}
+
+function matchingPosition(stored) {
+    return stored?.version === 1 && state.positionId === stored.positionId && Number.isInteger(stored.index) &&
+        stored.index >= 0 && Number.isInteger(stored.count) && Number.isFinite(stored.offset) && stored.offset >= 0 &&
+        Number.isFinite(stored.fraction) && stored.fraction >= 0 && stored.fraction <= 1 ? stored : null;
+}
+
+function loadBrowserDraft() {
+    const contentKeys = [STORAGE_KEYS.draftSnapshot, STORAGE_KEYS.document, STORAGE_KEYS.oldContent, STORAGE_KEYS.legacyContent];
+    const oldKeys = [...contentKeys, STORAGE_KEYS.documentMeta, STORAGE_KEYS.readingPosition];
+    try {
+        // A tab still running the earlier version can write these again, so look every time.
+        if (contentKeys.some((key) => localStorage.getItem(key) !== null)) {
+            const saved = readJsonStorage([STORAGE_KEYS.draftSnapshot]);
+            const valid = saved?.version === 1 && typeof saved.markdown === 'string';
+            const name = readJsonStorage([STORAGE_KEYS.documentMeta])?.name;
+            const old = valid ? saved : { version: 1, markdown: loadDocument({ migrate: false }), name: typeof name === 'string' ? name : '' };
+            if (typeof old.positionId !== 'string' || !old.positionId) old.positionId = newPositionId();
+            if (old.markdown || old.name) {
+                try {
+                    browserDrafts.importLegacy(old, readJsonStorage([STORAGE_KEYS.readingPosition]), oldKeys);
+                } catch (error) {
+                    console.warn('Unable to move the earlier draft:', error);
+                    browserDrafts.clear();
+                    return old; // still shown, and still where it was
+                }
+            } else {
+                oldKeys.forEach((key) => localStorage.removeItem(key));
+            }
+        }
+    } catch (error) {
+        console.warn('Unable to read an earlier draft:', error);
+    }
+    return browserDrafts.load();
+}
+
+function setupBrowserDrafts() {
+    if (!browserDrafts) return;
+    const check = () => {
+        renderEmptyDrafts();
+        if (!browserDrafts.isGone()) return;
+        // Cleared from another tab. The text is only on this page until the next edit saves it again.
+        browserDrafts.forget();
+        state.recoveryWriteFailed = true;
+        renderStatusHint();
+        if (hasUnpersistedDocument()) announce('This draft was cleared in another tab · Save to keep it');
+    };
+    window.addEventListener('storage', (event) => {
+        if (event.storageArea === window.localStorage && (event.key === null || event.key.startsWith('plainhand.draft'))) check();
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        browserDrafts.resume();
+        check();
+    });
+    renderEmptyDrafts();
+    browserDrafts.tidy();
+}
+
+function renderEmptyDrafts() {
+    elements.emptyDraftsButton.hidden = !browserDrafts || Boolean(state.markdown) || browserDrafts.others().length === 0;
+}
+
+function showSavedDrafts() {
+    openSettings();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        elements.savedDraftsHeading.scrollIntoView({ block: 'nearest' });
+        elements.savedDraftsHeading.focus({ preventScroll: true });
+    }));
+}
+
+const draftDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let deletedDrafts = new Map(); // id -> what Undo needs, until Settings closes
+
+function draftRow(item) {
+    const row = document.createElement('li');
+    row.className = 'draft-item';
+    row.dataset.draft = item.id;
+    const words = document.createElement('div');
+    words.className = 'draft-words';
+    const title = document.createElement('p');
+    title.className = 'draft-title';
+    title.textContent = item.title;
+    const detail = document.createElement('p');
+    detail.className = 'draft-detail';
+    words.append(title, detail);
+    row.append(words);
+    const action = (label, name, run) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'setting-option';
+        button.textContent = label;
+        button.setAttribute('aria-label', name);
+        button.addEventListener('click', run);
+        row.append(button);
+    };
+    if (item.deleted) {
+        detail.textContent = 'Deleted';
+        action('Undo', `Undo deleting ${item.title}`, () => restoreDeletedDraft(item.id));
+        return row;
+    }
+    detail.textContent = [item.name && `Changes to ${item.name}`, draftDate.format(item.savedAt), item.open && 'Open in another tab'].filter(Boolean).join(' · ');
+    if (!item.open) {
+        action('Open', `Open ${item.title}`, () => openSavedDraft(item.id));
+        action('Delete', `Delete ${item.title}`, () => deleteSavedDraft(item.id));
+    }
+    return row;
+}
+
+async function renderSavedDrafts({ fresh = false } = {}) {
+    if (!browserDrafts) return;
+    if (fresh) deletedDrafts = new Map();
+    const draw = () => {
+        const focused = document.activeElement?.closest?.('.draft-item')?.dataset.draft;
+        const items = [...browserDrafts.others(), ...[...deletedDrafts.values()].map(({ item }) => ({ ...item, deleted: true }))]
+            .sort((a, b) => b.savedAt - a.savedAt);
+        elements.draftList.replaceChildren(...items.map(draftRow));
+        elements.savedDrafts.hidden = !items.length;
+        if (focused) focusDraft(focused);
+    };
+    draw();
+    await browserDrafts.refreshOpen();
+    draw();
+}
+
+function focusDraft(id) {
+    const row = [...elements.draftList.children].find((node) => node.dataset.draft === id);
+    (row?.querySelector('button:last-of-type') || elements.savedDraftsHeading).focus();
+}
+
+function deleteSavedDraft(id) {
+    const item = browserDrafts.others().find((entry) => entry.id === id);
+    if (!item) return renderSavedDrafts();
+    try {
+        deletedDrafts.set(id, { item, undo: browserDrafts.remove(id) });
+    } catch (error) {
+        announce('Could not delete this draft');
+        return undefined;
+    }
+    renderSavedDrafts();
+    renderEmptyDrafts();
+    focusDraft(id);
+    announce('Draft deleted', { toast: false });
+    return undefined;
+}
+
+function restoreDeletedDraft(id) {
+    try {
+        deletedDrafts.get(id)?.undo();
+    } catch (error) {
+        announce('Could not bring this draft back · storage is full');
+        return;
+    }
+    deletedDrafts.delete(id);
+    renderSavedDrafts();
+    renderEmptyDrafts();
+    focusDraft(id);
+    announce('Draft restored', { toast: false });
+}
+
+function openSavedDraft(id) {
+    if (hasUnpersistedDocument() && !window.confirm('The text on this page is not saved. Open the draft anyway?')) return;
+    flushReadingPosition({ force: true });
+    const snapshot = browserDrafts.openDraft(id);
+    if (!snapshot) {
+        announce('That draft is no longer saved');
+        renderSavedDrafts();
+        return;
+    }
+    window.PlainRecent?.beforeClear?.({ withUndo: false });
+    cancelUndoOnEdit(); // Undo for an earlier New must not land in this draft
+    clearReplacementUndo();
+    browserDocument = null;
+    checkFolderForDocument();
+    localImageCache.clear();
+    state.documentRevision += 1;
+    state.currentFilePath = '';
+    state.currentFileKind = '';
+    state.fileConflict = false;
+    state.recoveryWriteFailed = false;
+    resetEditorViewState();
+    restoreDraft(snapshot);
+    renderDocName();
+    renderStatusHint();
+    closeSettings();
+    openReader();
+    resetEditorViewState();
+    const position = matchingPosition(browserDrafts.loadPosition());
+    if (position) restoreReadingPosition(position);
+    announce('Draft opened');
+}
+
 function initialize() {
     if (window.desktopBridge?.appVersion) {
         document.getElementById('appVersion').textContent = 'Plainhand ' + window.desktopBridge.appVersion;
@@ -4243,34 +4478,24 @@ function initialize() {
     renderSettingsRows();
     renderShortcutList();
     renderStatusHint();
-    const snapshot = readJsonStorage([STORAGE_KEYS.draftSnapshot]);
-    const legacyMeta = readJsonStorage([STORAGE_KEYS.documentMeta]);
-    const legacyDocument = loadDocument();
+    const snapshot = browserDrafts ? loadBrowserDraft() : readJsonStorage([STORAGE_KEYS.draftSnapshot]);
     const validSnapshot = snapshot?.version === 1 && typeof snapshot.markdown === 'string';
-    const savedDocument = validSnapshot ? snapshot.markdown : legacyDocument;
-    if (validSnapshot) {
-        state.currentFileName = typeof snapshot.name === 'string' ? snapshot.name : '';
-        state.recoveredDocument = true;
-        state.recoveredSourcePath = typeof snapshot.filePath === 'string' ? snapshot.filePath : '';
-        state.recoveryBaseline = typeof snapshot.lastDiskContent === 'string' ? snapshot.lastDiskContent : null;
-        state.recoveryLastSavedMarkdown = typeof snapshot.lastSavedMarkdown === 'string' ? snapshot.lastSavedMarkdown : '';
-        state.recoveryKind = typeof snapshot.kind === 'string' ? snapshot.kind : '';
-    } else if (typeof legacyMeta?.name === 'string' && legacyMeta.name) {
-        // Legacy local drafts did not preserve a safe disk baseline; keep them detached.
-        state.currentFileName = legacyMeta.name;
-        state.recoveredDocument = true;
-    }
-    renderFormat();
-    setDocumentFromMarkdown(savedDocument, { persist: false });
-    if (validSnapshot) {
-        state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;
-        state.lastDiskContent = state.recoveryBaseline ?? '';
-        if (typeof snapshot.positionId === 'string' && snapshot.positionId) state.positionId = snapshot.positionId;
-    }
+    const savedDocument = validSnapshot ? snapshot.markdown : browserDrafts ? '' : loadDocument();
     let savedPosition = null;
+    renderFormat();
+    if (validSnapshot) {
+        restoreDraft(snapshot);
+    } else {
+        const legacyMeta = browserDrafts ? null : readJsonStorage([STORAGE_KEYS.documentMeta]);
+        if (typeof legacyMeta?.name === 'string' && legacyMeta.name) {
+            // Legacy local drafts did not preserve a safe disk baseline; keep them detached.
+            state.currentFileName = legacyMeta.name;
+            state.recoveredDocument = true;
+        }
+        setDocumentFromMarkdown(savedDocument, { persist: false });
+    }
     if (validSnapshot && snapshot.markdown && state.preferences.autoSave && !state.recoveryWriteFailed) {
-        const stored = readJsonStorage([STORAGE_KEYS.readingPosition]);
-        if (typeof snapshot.positionId !== 'string' || !snapshot.positionId) {
+        if (!browserDrafts && (typeof snapshot.positionId !== 'string' || !snapshot.positionId)) {
             // Older snapshot: add the id once, only if storage still holds exactly what was loaded.
             try {
                 const current = JSON.parse(localStorage.getItem(STORAGE_KEYS.draftSnapshot));
@@ -4279,9 +4504,7 @@ function initialize() {
                 }
             } catch (error) { /* resume is optional */ }
         }
-        if (stored?.version === 1 && state.positionId === stored.positionId && Number.isInteger(stored.index) &&
-            stored.index >= 0 && Number.isInteger(stored.count) && Number.isFinite(stored.offset) && stored.offset >= 0 &&
-            Number.isFinite(stored.fraction) && stored.fraction >= 0 && stored.fraction <= 1) savedPosition = stored;
+        savedPosition = matchingPosition(browserDrafts ? browserDrafts.loadPosition() : readJsonStorage([STORAGE_KEYS.readingPosition]));
     }
     renderDocName();
     renderStatusHint();
@@ -4291,6 +4514,7 @@ function initialize() {
     renderOutlineChrome();
     if (savedDocument) openReader();
     setupReadingPosition(savedPosition);
+    setupBrowserDrafts();
 }
 
 initialize();

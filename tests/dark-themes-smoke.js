@@ -273,7 +273,7 @@ async function main() {
 
     // Preview by pointer and keyboard before a click, without saving the choice or rewriting the document.
     const snapshot = () => evaluate(win, `({ markdown: state.markdown, source: getMarkdownEditorText(),
-      saved: localStorage.getItem('inkdown.doc'), status: elements.hintText.dataset.state,
+      saved: localStorage.getItem('plainhand.draft.' + browserDrafts.id), status: elements.hintText.dataset.state,
       prefs: localStorage.getItem('inkdown.prefs') })`);
     await setSetting('darkTheme', 'midnight');
     const beforePreview = await snapshot();
@@ -323,7 +323,7 @@ async function main() {
       readerWidth: '60', textSize: '18', smartQuotes: false, autoSave: false, outlineHidden: true
     };
     await evaluate(win, `localStorage.setItem('inkdown.prefs', ${JSON.stringify(JSON.stringify(migratedPrefs))});
-      localStorage.setItem('inkdown.doc', ${JSON.stringify(fixture)}); localStorage.removeItem('inkdown.draftSnapshot');`);
+      browserDrafts.clearAll(); sessionStorage.clear(); localStorage.setItem('inkdown.doc', ${JSON.stringify(fixture)});`);
     const migrated = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Preference migration reload timed out')), 8000);
       win.webContents.once('did-finish-load', () => { clearTimeout(timeout); resolve(evaluate(win, `({ preferences: state.preferences,
