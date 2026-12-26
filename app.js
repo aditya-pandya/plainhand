@@ -387,6 +387,39 @@ function sanitizeHtml(html, { preserveStyles = false } = {}) {
 // In a list with blank lines between its items, the checkbox sits in the item's first paragraph.
 const TASK_BOX = 'li > input[type="checkbox"], li > p:first-child > input[type="checkbox"]';
 
+// Set while the text is written with every mark that could mean something in Markdown.
+let markEverything = false;
+
+/** Marks up typed text that Markdown would read as something else, so it stays text. Turndown covers
+ *  most of it, but leaves out a marker with nothing after it yet, tags, character codes, addresses,
+ *  ~single tildes~ and the line under a table's header. */
+function escapeTypedText(text, escape, isGfm) {
+    if (markEverything) {
+        // Marked skips bold and italics between < and >, even after a backslash.
+        return text.replace(/[\\`*_~[\]<>&|@#:]/g, (mark) => (mark === '<' ? '&lt;' : `\\${mark}`)).replace(/^[-+=]/, '\\$&')
+            .replace(/^(\d+)([.)])/, '$1\\$2').replace(/www\./gi, (start) => `${start.slice(0, 3)}\\.`);
+    }
+    let result = escape(text).replace(/&(?=#?\w+;)/g, '\\&');
+    const lastEnd = result.lastIndexOf('>');
+    result = result
+        .replace(/<(?=[a-z/!?]|[^\s<>@]+@)/gi, (mark, at) => (!at || at < lastEnd ? '\\<' : mark))
+        .replace(/^(#{1,6}|\+)(?=\s|$)/, '\\$1')
+        .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2');
+    if (!isGfm) return result;
+    const opening = text.search(/~[^\s~]/);
+    if (opening >= 0 && /[^\s~]~~?(?!~)/.test(text.slice(opening + 1))) result = escapeEach(result, '~');
+    return result
+        .replace(/^(?=[^-]*-)[|:][|: -]*$/, '\\$&')
+        .replace(/(https?|ftp)(?=:\/\/[a-z0-9-])/gi, '$1\\')
+        .replace(/(www)(?=\.[a-z0-9-])/gi, '$1\\')
+        .replace(/([a-z0-9._+-])(?=@[a-z0-9-]+\.[a-z0-9-])/gi, '$1\\');
+}
+
+/** Puts a backslash before each `character` that doesn't have one. */
+function escapeEach(markdown, character) {
+    return markdown.replace(new RegExp(`\\\\[\\s\\S]|\\${character}`, 'g'), (found) => (found === character ? `\\${found}` : found));
+}
+
 function createTurndownService() {
     if (typeof TurndownService === 'undefined') return null;
     const fencedPreReplacement = (node, options) => {
@@ -410,9 +443,36 @@ function createTurndownService() {
         }
     });
 
-    if (state.preferences.flavor === 'GFM' && typeof turndownPluginGfm !== 'undefined') {
+    const isGfm = state.preferences.flavor === 'GFM';
+    if (isGfm && typeof turndownPluginGfm !== 'undefined') {
         service.use(turndownPluginGfm.gfm);
+        service.addRule('paperTableCell', {
+            filter: ['th', 'td'],
+            replacement: (content, node) => `${node.previousSibling ? ' ' : '| '}${escapeEach(content, '|')} |`
+        });
+        // Between backticks, a table has no way to write a backslash before a bar.
+        service.addRule('paperTableCode', {
+            filter: (node) => node.nodeName === 'CODE' && node.textContent.includes('\\|') && Boolean(node.closest('th, td')),
+            replacement: (content, node) => `<code>${node.textContent.replace(/[^\p{L}\p{N} ]/gu, (character) => `&#${character.codePointAt(0)};`)}</code>`
+        });
     }
+
+    const escape = service.escape.bind(service);
+    service.escape = (text) => escapeTypedText(text, escape, isGfm);
+
+    // Text inside a link can't become another link, so an address there needs no marks.
+    const { inlineLink } = service.options.rules;
+    service.addRule('paperLink', {
+        filter: inlineLink.filter,
+        replacement: (content, node, options) => inlineLink.replacement(node.querySelector('code, img') ? content :
+            content.replace(/(https?|ftp|www)\\(?=:\/\/|\.)/gi, '$1').replace(/([a-z0-9._+-])\\(?=@)/gi, '$1'), node, options)
+    });
+
+    service.addRule('paperHeading', {
+        filter: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+        // Number signs at the end of a heading would be left out of it.
+        replacement: (content, node) => `\n\n${'#'.repeat(Number(node.nodeName[1]))} ${content.replace(/(^|\s)(#+)$/, '$1\\$2')}\n\n`
+    });
 
     service.addRule('paperListItem', {
         filter: 'li',
@@ -751,24 +811,54 @@ function loadHighlightAssets() {
     return highlightLoadPromise;
 }
 
-function applyCodeHighlighting(root) {
-    root.querySelectorAll('pre code').forEach((block) => {
+// Coloring a block replaces everything in it, so put the caret back where it was.
+function keepSelectionIn(block) {
+    const selection = window.getSelection();
+    const places = [[selection.anchorNode, selection.anchorOffset], [selection.focusNode, selection.focusOffset]];
+    if (!places.some(([node]) => node && block.contains(node))) return () => {};
+    const saved = places.map(([node, offset]) => {
+        if (!block.contains(node)) return () => [node, offset];
+        const before = document.createRange();
+        before.selectNodeContents(block);
+        before.setEnd(node, offset);
+        const length = before.toString().length;
+        return () => {
+            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+            let left = length;
+            while (walker.nextNode()) {
+                if (left <= walker.currentNode.data.length) return [walker.currentNode, left];
+                left -= walker.currentNode.data.length;
+            }
+            return [block, block.childNodes.length];
+        };
+    });
+    return () => selection.setBaseAndExtent(...saved[0](), ...saved[1]());
+}
+
+function applyCodeHighlighting(blocks) {
+    blocks.forEach((block) => {
+        const restore = keepSelectionIn(block);
         try {
             hljs.highlightElement(block);
         } catch (error) {
             console.warn('Code highlighting failed:', error);
         }
+        restore();
     });
 }
 
 function highlightCode(root) {
-    if (!root.querySelector('pre code')) return;
+    const blocks = Array.from(root.querySelectorAll('pre code'));
+    if (!blocks.length) return;
     if (typeof hljs !== 'undefined') {
-        applyCodeHighlighting(root);
+        applyCodeHighlighting(blocks);
         return;
     }
+    // The first time, the script can take a while. Leave code alone that someone has edited since,
+    // or undo would no longer work in it.
+    const before = blocks.map((block) => block.textContent);
     loadHighlightAssets()
-        .then(() => applyCodeHighlighting(root))
+        .then(() => applyCodeHighlighting(blocks.filter((block, index) => block.isConnected && block.textContent === before[index])))
         .catch((error) => console.warn('Code highlighting unavailable:', error));
 }
 
@@ -823,8 +913,101 @@ function ensureMarkdownEndSentinel() {
     else if (!endsWithLf && hasBr && body.length) last.remove();
 }
 
+// Both panes are rebuilt when a document opens or the other pane is edited. The browser's undo steps
+// from before that still hold the old paragraphs, and would put them back into the new text. So keep
+// a list of everything a pane has held since it was last rebuilt, and drop what undo adds to it.
+const paneHistory = (() => {
+    const panes = new Map();
+    let caret = null;
+    let undoing = false;
+    const isHistory = (event) => /^history/.test(event.inputType);
+    const remember = (known, node) => {
+        known.add(node);
+        node.childNodes.forEach((child) => remember(known, child));
+    };
+    // Takes out what undo brought back from before the rebuild, and says whether there was any.
+    const settle = (pane) => {
+        const records = [...pane.waiting, ...pane.observer.takeRecords()];
+        pane.waiting = [];
+        const old = undoing ? records.flatMap(({ addedNodes }) => Array.from(addedNodes)).filter((node) => !pane.known.has(node) && node.isConnected) : [];
+        old.forEach((node) => node.remove());
+        if (old.length) pane.observer.takeRecords();
+        else records.forEach(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].forEach((node) => remember(pane.known, node)));
+        return old.length > 0;
+    };
+
+    const isBlank = (node) => !node.textContent && !node.querySelector?.('img, hr, input, table');
+    const finish = () => {
+        if (undoing) panes.forEach((pane) => {
+            // Undo either filled a line again or had no use for it.
+            pane.cleared = pane.cleared.filter(isBlank);
+            pane.cleared.forEach((node) => node.remove());
+        });
+        const dropped = Array.from(panes.values(), settle).includes(true);
+        undoing = false;
+        return dropped;
+    };
+
+    document.addEventListener('beforeinput', (event) => {
+        finish();
+        undoing = isHistory(event);
+        if (!undoing) return;
+        setTimeout(finish); // in case nothing was left to undo
+        const selection = window.getSelection();
+        caret = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+        panes.forEach(({ cleared }, element) => {
+            // In front, because the browser notes what came after anything it takes out.
+            element.prepend(...cleared.filter((node) => isBlank(node) && !node.isConnected));
+        });
+    }, true);
+    document.addEventListener('input', (event) => {
+        if (!isHistory(event)) {
+            if (!undoing) panes.forEach(settle); // so nothing is still waiting when undo comes
+            return;
+        }
+        undoing = true;
+        if (!finish()) return; // Safari can undo in both panes at once
+        event.stopImmediatePropagation();
+        if (caret?.startContainer.isConnected && caret.endContainer.isConnected && document.activeElement?.contains(caret.startContainer)) {
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(caret);
+        }
+    }, true);
+
+    const rebuild = (element, fill) => {
+        let pane = panes.get(element);
+        if (!pane) {
+            pane = {};
+            // Safari can get here before the undo event does.
+            pane.observer = new MutationObserver((records) => {
+                pane.waiting.push(...records);
+                if (!undoing) settle(pane);
+            });
+            pane.observer.observe(element, { childList: true, subtree: true });
+            panes.set(element, pane);
+        }
+        fill();
+        pane.observer.takeRecords();
+        pane.waiting = [];
+        pane.cleared = [];
+        pane.known = new Set(); // a WeakSet forgets paragraphs that Safari can still bring back
+        remember(pane.known, element);
+    };
+
+    // Deleting everything leaves an empty line, which would hide the placeholder. The browser needs
+    // that line again to undo the deletion.
+    const clear = (element) => {
+        const pane = panes.get(element);
+        if (pane) pane.cleared = Array.from(new Set([...pane.cleared, ...element.childNodes])).slice(-50);
+        element.replaceChildren();
+    };
+
+    return { rebuild, clear };
+})();
+
 function setMarkdownEditorText(text) {
-    elements.markdownEditor.textContent = text;
+    paneHistory.rebuild(elements.markdownEditor, () => { elements.markdownEditor.textContent = text; });
     ensureMarkdownEndSentinel();
 }
 
@@ -865,6 +1048,16 @@ function toggleRichTask(box) {
 let sourcePreservationCheckpoint = null;
 let sourcePreservationBlockedSource = null;
 
+/** The same document with every mark that could mean something written as text. */
+function literalMarkdown(root) {
+    markEverything = true;
+    try {
+        return richHtmlToMarkdown(root);
+    } finally {
+        markEverything = false;
+    }
+}
+
 function canonicalMarkdown(markdown) {
     const root = document.createElement('div');
     root.innerHTML = markdownToHtml(markdown);
@@ -894,7 +1087,7 @@ function dropBlockWhitespace(root) {
 }
 
 function renderRichFromMarkdown({ reuse = false } = {}) {
-    elements.richEditor.innerHTML = markdownToHtml(state.markdown);
+    paneHistory.rebuild(elements.richEditor, () => { elements.richEditor.innerHTML = markdownToHtml(state.markdown); });
     useStrikeTag(elements.richEditor);
     dropBlockWhitespace(elements.richEditor);
     markSavedTasks(elements.richEditor);
@@ -998,7 +1191,22 @@ function hideSourceGuard() {
     elements.richHelpButton.setAttribute('aria-expanded', 'false');
     elements.sourceGuard.hidden = true;
     elements.sourceGuard.replaceChildren();
+    nameSourceGuard(false);
     state.sourceGuardMode = '';
+}
+
+// The warning takes the focus, so it needs a name of its own.
+function nameSourceGuard(isWarning) {
+    const guard = elements.sourceGuard;
+    guard.toggleAttribute('tabindex', isWarning);
+    if (isWarning) {
+        guard.tabIndex = -1;
+        guard.setAttribute('aria-labelledby', 'sourceGuardTitle');
+        guard.setAttribute('aria-describedby', 'sourceGuardDetail');
+    } else {
+        guard.removeAttribute('aria-labelledby');
+        guard.removeAttribute('aria-describedby');
+    }
 }
 
 function showSourceGuard(mode, { focus = false } = {}) {
@@ -1013,6 +1221,7 @@ function showSourceGuard(mode, { focus = false } = {}) {
     guard.className = `source-guard${mode === 'help' ? ' is-help' : ''}${mode === 'converted' ? ' is-converted' : ''}`;
     guard.setAttribute('role', mode === 'warning' ? 'alert' : 'status');
     guard.setAttribute('aria-live', mode === 'warning' ? 'assertive' : 'polite');
+    nameSourceGuard(!['help', 'converted'].includes(mode));
     elements.richHelpButton.setAttribute('aria-expanded', 'false');
     if (mode === 'help') {
         const text = document.createElement('p');
@@ -1041,8 +1250,10 @@ function showSourceGuard(mode, { focus = false } = {}) {
         return;
     }
     const title = document.createElement('strong');
+    title.id = 'sourceGuardTitle';
     title.textContent = 'The formatted view can’t keep some of this document’s syntax.';
     const detail = document.createElement('p');
+    detail.id = 'sourceGuardDetail';
     detail.textContent = `Editing here may remove or rewrite ${sourceOnlyDescription(found)}. Markdown keeps everything.`;
     const copy = document.createElement('div');
     copy.className = 'source-guard-copy';
@@ -1070,7 +1281,8 @@ function showSourceGuard(mode, { focus = false } = {}) {
     guard.append(copy, actions);
     state.sourceGuardMode = mode;
     elements.richHelpButton.setAttribute('aria-expanded', 'false');
-    if (focus) safe.focus();
+    // Not a button: this can appear while someone types, and the next space would press it.
+    if (focus) guard.focus();
 }
 
 function blockRichMutation(event) {
@@ -1330,12 +1542,12 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
     if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]') &&
         !Array.from(elements.richEditor.querySelectorAll('p[data-saved-blank]')).some(isSavedBlank)) {
-        elements.richEditor.innerHTML = '';
+        paneHistory.clear(elements.richEditor);
     }
     const previousMarkdown = state.markdown;
     if (!replacing && sourcePreservationCheckpoint?.source === previousMarkdown && sourcePreservationBlockedSource !== previousMarkdown) {
         const next = SourcePreservation.preserve(sourcePreservationCheckpoint,
-            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown, { history });
+            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown, { history, literal: literalMarkdown });
         if (!next && state.sourceOnlySnapshot === null) {
             // Keep the exact source if the proposed Markdown cannot be matched
             // to the edited view, and require the same explicit conversion
@@ -1423,7 +1635,7 @@ function setDocumentFromHtml(html) {
     sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
-    elements.richEditor.innerHTML = sanitizeHtml(bodyHtmlFromDocument(html), { preserveStyles: true });
+    paneHistory.rebuild(elements.richEditor, () => { elements.richEditor.innerHTML = sanitizeHtml(bodyHtmlFromDocument(html), { preserveStyles: true }); });
     syncFromRich({ flash: true, replacing: true });
     closeReader();
     refreshOutline();
@@ -1434,7 +1646,7 @@ function setDocumentFromText(text) {
     sourcePreservationBlockedSource = null;
     state.sourceOnlySnapshot = null;
     hideSourceGuard();
-    elements.richEditor.textContent = String(text || '');
+    paneHistory.rebuild(elements.richEditor, () => { elements.richEditor.textContent = String(text || ''); });
     syncFromRich({ flash: true, replacing: true });
     closeReader();
     refreshOutline();
@@ -2434,9 +2646,9 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     clearReplacementUndo();
     resetEditorViewState();
     renderDocName();
-    elements.richEditor.innerHTML = '';
+    paneHistory.rebuild(elements.richEditor, () => { elements.richEditor.innerHTML = ''; });
     captureSourcePreservation();
-    elements.markdownEditor.textContent = '';
+    paneHistory.rebuild(elements.markdownEditor, () => { elements.markdownEditor.textContent = ''; });
     renderMarkdownHighlight();
     updateStats();
     closeReader();
