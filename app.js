@@ -132,6 +132,15 @@ const elements = {
     emptyState: document.getElementById('emptyState'),
     emptyPasteButton: document.getElementById('emptyPasteButton'),
     emptyOpenButton: document.getElementById('emptyOpenButton'),
+    emptyDraftsButton: document.getElementById('emptyDraftsButton'),
+    savedDrafts: document.getElementById('savedDrafts'),
+    clearConfirm: document.getElementById('clearConfirm'),
+    clearConfirmDetail: document.getElementById('clearConfirmDetail'),
+    clearCancelButton: document.getElementById('clearCancelButton'),
+    clearConfirmButton: document.getElementById('clearConfirmButton'),
+    saveCopyButton: document.getElementById('saveCopyButton'),
+    savedDraftsHeading: document.getElementById('savedDraftsHeading'),
+    draftList: document.getElementById('draftList'),
     docName: document.getElementById('docName'),
     toast: document.getElementById('toast'),
     copyButton: document.getElementById('copyButton'),
@@ -315,10 +324,22 @@ function safeCodeLanguage(node) {
     return language || '';
 }
 
+// Browsers can turn off <s> in the editor but not <del>. Both are written as ~~ in Markdown.
+function useStrikeTag(root) {
+    root.querySelectorAll('del').forEach((node) => {
+        const strike = document.createElement('s');
+        strike.append(...node.childNodes);
+        node.replaceWith(strike);
+    });
+}
+
 function sanitizeHtml(html, { preserveStyles = false } = {}) {
     const template = document.createElement('template');
     template.innerHTML = String(html || '');
-    if (preserveStyles) promoteInlineStyles(template.content);
+    if (preserveStyles) {
+        promoteInlineStyles(template.content);
+        useStrikeTag(template.content);
+    }
 
     const nodes = Array.from(template.content.querySelectorAll('*')).reverse();
     nodes.forEach((node) => {
@@ -517,13 +538,57 @@ function joinPieces(root) {
     root.querySelectorAll('span:not([style])').forEach((span) => span.replaceWith(...span.childNodes));
     const kinds = { B: 'STRONG', I: 'EM', S: 'DEL', STRIKE: 'DEL' };
     const kind = (node) => (node?.nodeType === Node.ELEMENT_NODE && !node.hasAttribute('style') ? kinds[node.nodeName] || node.nodeName : '');
-    root.querySelectorAll('strong, b, em, i, del, s, strike, u, code').forEach((node) => {
-        if (node.parentNode?.nodeName === 'PRE') return;
-        while (kind(node) && kind(node.nextSibling) === kind(node)) {
-            node.append(...node.nextSibling.childNodes);
-            node.nextSibling.remove();
+    const isStyle = (name) => /^(STRONG|EM|DEL|U)$/.test(name);
+    // The tag of this kind around everything in a piece of styled text, however deep it is.
+    const around = (node, name) => {
+        for (let at = node; isStyle(kind(at)); at = at.firstChild) {
+            if (kind(at) === name) return at;
+            if (at.childNodes.length !== 1) return null;
         }
-    });
+        return null;
+    };
+    const moveOutside = (node, name) => {
+        const tag = around(node, name);
+        if (tag === node) return node;
+        tag.replaceWith(...tag.childNodes);
+        node.before(tag);
+        tag.append(node);
+        return tag;
+    };
+    // The character that text starts or ends with once it is written, not counting its styles.
+    const outer = (node, side) => {
+        let at = node;
+        while (at[side] && !/^(A|CODE)$/.test(at.nodeName)) at = at[side];
+        if (at.nodeType !== Node.TEXT_NODE) return '!'; // a link, code or a picture starts and ends with a mark
+        const characters = Array.from(at.data);
+        return (side === 'firstChild' ? characters[0] : characters.at(-1)) || ' ';
+    };
+    const hasMore = (node, name) => ['STRONG', 'EM', 'DEL'].some((other) => other !== name && around(node, other));
+    const isMark = (character) => /[\p{P}\p{S}]/u.test(character);
+    const isLetter = (character) => !isMark(character) && /\S/.test(character);
+    // In ~~a**!b**~~ the bold can't start, because its ** sits between a letter and a mark. ~~a~~**~~!b~~** works.
+    const breaksWhenJoined = (left, right, name) => {
+        if (!/^(DEL|U)$/.test(name) && !around(left, 'DEL') && !around(right, 'DEL')) return false;
+        const [end, start] = [outer(left, 'lastChild'), outer(right, 'firstChild')];
+        return (hasMore(right, name) && isLetter(end) && isMark(start)) || (hasMore(left, name) && isMark(end) && isLetter(start));
+    };
+    // Neighbours share one tag: *a**b***, because *a****b*** would be read back differently.
+    const joinNeighbours = (parent) => {
+        for (let node = parent.firstChild; node; node = node.nextSibling) {
+            for (let next = node.nextSibling; kind(next); next = node.nextSibling) {
+                const same = kind(node) === 'CODE' && kind(next) === 'CODE' ? 'CODE' : ['STRONG', 'EM', 'DEL', 'U'].find((name) => around(node, name) && around(next, name));
+                if (!same || (same !== 'CODE' && breaksWhenJoined(node, next, same))) break;
+                if (same !== 'CODE') {
+                    node = moveOutside(node, same);
+                    next = moveOutside(next, same);
+                }
+                node.append(...next.childNodes);
+                next.remove();
+            }
+            if (node.nodeType === Node.ELEMENT_NODE && node.nodeName !== 'PRE') joinNeighbours(node);
+        }
+    };
+    joinNeighbours(root);
     // Markdown can't end or start bold, a strike or a link with a line break.
     Array.from(root.querySelectorAll('strong, b, em, i, del, s, strike, u, a[href]')).reverse().forEach((node) => {
         while (node.childNodes.length > 1 && node.lastChild.nodeName === 'BR') node.after(node.lastChild);
@@ -615,13 +680,25 @@ function dropEditingFillers(root) {
     });
 }
 
+// Marks what came from the file, so it isn't mistaken for something the browser added while editing:
+// tasks, and paragraphs that hold only a non-breaking space.
 function markSavedTasks(root) {
     root.querySelectorAll(TASK_BOX).forEach((box) => box.setAttribute('data-saved-task', ''));
+    root.querySelectorAll('p').forEach((line) => {
+        if (/^\u00a0+$/.test(line.textContent) && !line.children.length) line.setAttribute('data-saved-blank', '');
+    });
 }
+
+// Stand-ins for a saved space while Markdown is written. The first one that the text doesn't use is taken.
+const SPACE_MARKS = Array.from({ length: 32 }, (_, index) => String.fromCharCode(0xfdd0 + index));
+const isSavedBlank = (line) => /^\u00a0+$/.test(line.textContent) && !line.querySelector(':not(br)');
 
 function richHtmlToMarkdown(root = elements.richEditor) {
     if (!turndownService) return root.innerText || root.textContent || '';
     const source = root.cloneNode(true);
+    const blanks = Array.from(source.querySelectorAll('p[data-saved-blank]')).filter(isSavedBlank);
+    const spaceMark = blanks.length ? SPACE_MARKS.find((mark) => !source.innerHTML.includes(mark)) : '';
+    if (spaceMark) blanks.forEach((line) => { line.textContent = spaceMark.repeat(line.textContent.length); });
     dropEditingFillers(source);
     // Highlight.js may auto-detect and add a language class to unlabelled
     // code. Serialization must read the language declared by the source.
@@ -635,7 +712,8 @@ function richHtmlToMarkdown(root = elements.richEditor) {
     const normalized = sanitizeHtml(source.innerHTML, { preserveStyles: true });
     try {
         // A checkbox with no label needs the space after it, or it reads as plain text.
-        return turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ');
+        const markdown = turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ');
+        return spaceMark ? markdown.replaceAll(spaceMark, '&nbsp;') : markdown;
     } catch (error) {
         console.error('Rich text conversion failed:', error);
         return root.innerText || root.textContent || '';
@@ -817,6 +895,7 @@ function dropBlockWhitespace(root) {
 
 function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
+    useStrikeTag(elements.richEditor);
     dropBlockWhitespace(elements.richEditor);
     markSavedTasks(elements.richEditor);
     captureSourcePreservation({ reuse });
@@ -868,8 +947,9 @@ function findSourceOnlyMarkdown(markdown) {
             if (hasInlineDestination || hasContinuation) found.references += 1;
         }
     });
-    if (typeof marked !== 'undefined' && typeof marked.lexer === 'function') {
-        const markdownBody = frontMatterEnd >= 0 ? lines.slice(frontMatterEnd + 1).join('\n') : source;
+    const markdownBody = frontMatterEnd >= 0 ? lines.slice(frontMatterEnd + 1).join('\n') : source;
+    // HTML always starts this way. Without it there is none to count, and this runs on every key.
+    if (/<[a-z/!?]/i.test(markdownBody) && typeof marked !== 'undefined' && typeof marked.lexer === 'function') {
         const countHtmlTokens = (value) => {
             if (Array.isArray(value)) {
                 value.forEach(countHtmlTokens);
@@ -1080,6 +1160,15 @@ function renderDocName() {
     const savesToSource = Boolean(state.currentFilePath && state.currentFileKind === 'markdown');
     elements.downloadButton.title = platformLabel(savesToSource ? 'Save  ⌘S' : 'Save as .md  ⌘S');
     elements.downloadButton.setAttribute('aria-label', savesToSource ? 'Save file' : 'Save Markdown');
+    // The Mac app has Save As in its File menu.
+    elements.saveCopyButton.hidden = Boolean(window.desktopBridge) || !state.currentFileName;
+}
+
+const saveAsLabel = () => (window.desktopBridge ? 'Save As' : 'Save a copy');
+
+/** Writing that is not in a file: an untitled page, or changes to a named one. */
+function hasUnfiledWriting() {
+    return Boolean(state.markdown.trim()) && (!state.currentFileName || state.markdown !== state.lastSavedMarkdown);
 }
 
 function hasUnpersistedDocument() {
@@ -1096,7 +1185,8 @@ function renderStatusHint() {
     let label;
     if (state.fileConflict) {
         saveState = 'warning';
-        label = 'File changed outside Plainhand · Save to resolve';
+        label = state.fileConflict === 'moved' ? `File moved or removed · ${saveAsLabel()} to keep it`
+            : 'File changed outside Plainhand · Save to resolve';
     } else if (state.preferences.autoSave && state.recoveryWriteFailed && hasUnpersistedDocument()) {
         saveState = 'warning';
         label = 'Draft not saved · Save to keep your changes';
@@ -1104,7 +1194,7 @@ function renderStatusHint() {
         saveState = 'unsaved';
         label = state.recoveredSourcePath && window.desktopBridge
             ? 'Recovered draft · reconnect the original file or Save As'
-            : 'Recovered draft · Save As to keep it';
+            : `Recovered draft · ${state.currentFileName ? saveAsLabel() : 'Save'} to keep it`;
     } else if (state.currentFilePath && state.currentFileKind !== 'markdown') {
         saveState = 'unsaved';
         label = 'Imported document · save as Markdown to keep edits';
@@ -1124,6 +1214,10 @@ function renderStatusHint() {
             label = state.preferences.autoSave
                 ? 'Draft saved on this device · Save a copy to keep your file changes'
                 : 'Unsaved document · Save to keep it';
+        } else if (state.preferences.autoSave && state.recoveryWriteFailed) {
+            // Nothing to lose, but nothing is stored either, for example after Clear all.
+            saveState = 'off';
+            label = 'No unsaved changes';
         } else {
             if (!state.preferences.autoSave) saveState = 'off';
             label = state.preferences.autoSave ? 'Draft saved on this device' : 'Auto-save off';
@@ -1135,6 +1229,21 @@ function renderStatusHint() {
 }
 
 let recoveryFailureAnnounced = false;
+
+// Reading window.localStorage itself can throw when storage is blocked, so look it up on every use.
+const storageArea = (name) => ({
+    get length() { return window[name].length; },
+    key: (index) => window[name].key(index),
+    getItem: (key) => window[name].getItem(key),
+    setItem: (key, value) => window[name].setItem(key, value),
+    removeItem: (key) => window[name].removeItem(key)
+});
+// In a browser every tab has its own draft. The Mac app has one window and keeps its single snapshot.
+const browserDrafts = !window.desktopBridge && window.PlainhandDrafts
+    ? window.PlainhandDrafts.create({
+        local: storageArea('localStorage'), session: storageArea('sessionStorage'), locks: navigator.locks || null, newId: newPositionId
+    })
+    : null;
 
 function persistDocument() {
     if (!state.preferences.autoSave) return;
@@ -1150,7 +1259,11 @@ function persistDocument() {
             lastSavedMarkdown: state.recoveredDocument ? state.recoveryLastSavedMarkdown : state.lastSavedMarkdown,
             lastDiskContent: state.recoveredDocument ? state.recoveryBaseline : state.lastDiskContent
         };
-        localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(snapshot));
+        if (browserDrafts) {
+            if (browserDrafts.write(snapshot).separate) announce('Also open in another tab · edits here are saved as a separate draft');
+        } else {
+            localStorage.setItem(STORAGE_KEYS.draftSnapshot, JSON.stringify(snapshot));
+        }
         state.recoveryWriteFailed = false;
         recoveryFailureAnnounced = false;
     } catch (error) {
@@ -1163,7 +1276,7 @@ function persistDocument() {
         recoveryFailureAnnounced = true;
         announce('Draft not saved · Save to keep your changes');
     }
-    if (state.recoveryWriteFailed) return;
+    if (state.recoveryWriteFailed || browserDrafts) return;
     try {
         localStorage.setItem(STORAGE_KEYS.document, state.markdown);
         localStorage.setItem(STORAGE_KEYS.documentMeta, JSON.stringify({ name: state.currentFileName }));
@@ -1180,6 +1293,22 @@ function cancelUndoOnEdit() {
     renderClearState();
 }
 
+/** An edit put a link or picture into a code block, where saving would drop its address. */
+function codeGainedContent() {
+    const list = (root) => Array.from(root.querySelectorAll('pre img, pre a[href]'), (node) => node.nodeName +
+        (node.getAttribute('href') || node.getAttribute('data-asterism-relative-src') || node.getAttribute('src')));
+    const now = list(elements.richEditor);
+    if (!now.length) return false;
+    const root = document.createElement('div');
+    root.innerHTML = markdownToHtml(state.markdown);
+    const saved = list(root);
+    return now.some((item) => {
+        const at = saved.indexOf(item);
+        if (at >= 0) saved.splice(at, 1);
+        return at < 0;
+    });
+}
+
 function syncFromRich({ flash = false, replacing = false, keepEmpty = false, history = false } = {}) {
     if (!replacing && !state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         renderRichFromMarkdown();
@@ -1189,12 +1318,18 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     if (!replacing && state.richEditAllowed && state.sourceOnlySnapshot === null && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         state.sourceOnlySnapshot = state.markdown;
     }
+    if (!replacing && codeGainedContent()) {
+        renderRichFromMarkdown();
+        announce('A code block can’t hold a link or picture, so that edit was undone');
+        return;
+    }
     // A guarded edit passed: keep this rich session editable even if it generates source-only syntax.
     state.richEditAllowed = true;
     cancelUndoOnEdit();
     clearReplacementUndo();
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
-    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]')) {
+    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]') &&
+        !Array.from(elements.richEditor.querySelectorAll('p[data-saved-blank]')).some(isSavedBlank)) {
         elements.richEditor.innerHTML = '';
     }
     const previousMarkdown = state.markdown;
@@ -1375,7 +1510,7 @@ function loadPreferences() {
     savePreferences();
 }
 
-function loadDocument() {
+function loadDocument({ migrate = true } = {}) {
     try {
         const current = localStorage.getItem(STORAGE_KEYS.document);
         if (current !== null) return current;
@@ -1391,7 +1526,7 @@ function loadDocument() {
         migrated = turndownService.turndown(sanitizeHtml(old.richText, { preserveStyles: true })).trim();
     }
     if (!migrated && typeof old.markdown === 'string') migrated = old.markdown;
-    if (state.preferences.autoSave) {
+    if (migrate && state.preferences.autoSave) {
         try {
             localStorage.setItem(STORAGE_KEYS.document, migrated);
         } catch (error) {
@@ -1590,6 +1725,7 @@ function openSettings() {
     state.settingsOpen = true;
     state.lastFocusedElement = document.activeElement;
     renderSettingsRows();
+    renderSavedDrafts({ fresh: true });
     elements.settingsOverlay.getAnimations?.().forEach((animation) => animation.cancel());
     elements.settingsOverlay.classList.remove('is-closing');
     elements.settingsOverlay.hidden = false;
@@ -1598,6 +1734,7 @@ function openSettings() {
 
 function closeSettings() {
     if (!state.settingsOpen) return;
+    closeClearConfirm({ restore: false });
     state.settingsOpen = false;
     if (themePreview || familyOverride) {
         // Back to the saved appearance. A bare preview just snaps back; leaving an Auto family override
@@ -1751,7 +1888,9 @@ function flushReadingPosition({ force = false } = {}) {
     const position = readerPositionSnapshot();
     if (!position) return;
     try {
-        localStorage.setItem(STORAGE_KEYS.readingPosition, JSON.stringify({ version: 1, positionId: state.positionId, ...position }));
+        const saved = { version: 1, positionId: state.positionId, ...position };
+        if (browserDrafts) browserDrafts.savePosition(saved);
+        else localStorage.setItem(STORAGE_KEYS.readingPosition, JSON.stringify(saved));
     } catch (error) { /* resume is optional */ }
 }
 
@@ -2249,10 +2388,10 @@ function playClearFade(ghosts) {
 
 function clearNow({ withUndo = true, confirmNew = false } = {}) {
     const dirtyFile = state.currentFilePath && state.markdown !== state.lastSavedMarkdown;
-    if ((dirtyFile || (confirmNew && hasUnpersistedDocument())) &&
+    if ((dirtyFile || (confirmNew && hasUnfiledWriting())) &&
         !window.confirm(dirtyFile
             ? `Discard unsaved changes to ${state.currentFileName}?`
-            : 'Start a new document and replace the current one?')) return;
+            : 'Start a new document? This text is not saved in a file.')) return;
     window.PlainRecent?.beforeClear?.({ withUndo });
     const ghosts = snapshotPaneGhosts();
     clearTimeout(clearArmTimer);
@@ -2303,10 +2442,9 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
     closeReader();
     refreshOutline();
     try {
-        localStorage.removeItem(STORAGE_KEYS.document);
-        localStorage.removeItem(STORAGE_KEYS.documentMeta);
-        localStorage.removeItem(STORAGE_KEYS.draftSnapshot);
-        localStorage.removeItem(STORAGE_KEYS.readingPosition);
+        if (browserDrafts) browserDrafts.clear();
+        else [STORAGE_KEYS.document, STORAGE_KEYS.documentMeta, STORAGE_KEYS.draftSnapshot, STORAGE_KEYS.readingPosition]
+            .forEach((key) => localStorage.removeItem(key));
     } catch (error) {
         console.warn('Unable to clear the saved document:', error);
     }
@@ -2318,6 +2456,7 @@ function clearNow({ withUndo = true, confirmNew = false } = {}) {
         }, 8000);
     }
     renderClearState();
+    renderEmptyDrafts();
     playClearFade(ghosts);
     renderStatusHint();
     refreshFind({ reset: true });
@@ -2368,9 +2507,29 @@ function handleClear() {
     clearNow();
 }
 
+function askToClearSaved() {
+    const recents = window.PlainRecent?.supported?.() ? ' and the list of recent documents' : '';
+    const drafts = browserDrafts ? 'Every saved draft' : 'The saved draft';
+    elements.clearConfirmDetail.textContent = `${drafts}${recents ? ', your settings' : ' and your settings'}${recents} will be removed from this device. ` +
+        'Files you saved stay. Text open now stays until you close it. This can’t be undone.';
+    elements.clearSavedButton.hidden = true;
+    elements.clearConfirm.hidden = false;
+    elements.clearCancelButton.focus();
+    elements.clearConfirm.scrollIntoView({ block: 'nearest' });
+}
+
+function closeClearConfirm({ restore = true } = {}) {
+    if (elements.clearConfirm.hidden) return;
+    elements.clearConfirm.hidden = true;
+    elements.clearSavedButton.hidden = false;
+    if (restore) elements.clearSavedButton.focus();
+}
+
 async function clearSavedData() {
+    closeClearConfirm();
     try {
         Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+        browserDrafts?.clearAll();
     } catch (error) {
         console.warn('Unable to clear saved data:', error);
         state.recoveryWriteFailed = true;
@@ -2387,13 +2546,15 @@ async function clearSavedData() {
     state.recoveryWriteFailed = true;
     renderStatusHint();
     window.PlainRecent?.refresh?.();
+    renderSavedDrafts({ fresh: true });
+    renderEmptyDrafts();
     if (!recentCleared) {
         announce('Unable to clear recent documents');
         return;
     }
     elements.clearSavedButton.textContent = 'Cleared ✓';
     clearTimeout(savedDataTimer);
-    savedDataTimer = setTimeout(() => { elements.clearSavedButton.textContent = 'Clear all'; }, 1600);
+    savedDataTimer = setTimeout(() => { elements.clearSavedButton.textContent = 'Clear all…'; }, 1600);
     announce('Saved data cleared');
 }
 
@@ -2481,8 +2642,8 @@ function markFileSaved(filePath, savedMarkdown, documentRevision, recentId) {
 }
 
 function fileErrorMessage(error, action) {
-    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `Permission to ${action} this file was not granted · try Save As`;
-    if (error?.name === 'NotFoundError') return 'That file is no longer available · use Save As';
+    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `Permission to ${action} this file was not granted${action === 'save' ? ` · ${saveAsLabel()} instead` : ''}`;
+    if (error?.name === 'NotFoundError') return action === 'save' ? `That file is no longer available · ${saveAsLabel()} instead` : 'That file is no longer available';
     return `Could not ${action} this file`;
 }
 
@@ -2493,9 +2654,10 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
     try {
         if (!saveAs && doc && state.currentFileKind === 'markdown' && !state.recoveredDocument) {
             let result = await browserFiles.save({ document: doc, content, expectedContent: state.lastDiskContent });
-            if (result?.conflict) {
+            // Overwriting is agreed for the text found on disk. If that changes too, this asks again.
+            while (result?.conflict) {
                 if (stale()) return true;
-                state.fileConflict = true;
+                state.fileConflict = result.missing ? 'moved' : true;
                 renderDocName();
                 renderStatusHint();
                 if (result.requiresSaveAs && !result.missing) {
@@ -2504,7 +2666,7 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
                 }
                 if (result.missing) {
                     queuedSave = null;
-                    announce('That file is no longer available · use Save As');
+                    announce(`That file is no longer available · ${saveAsLabel()} instead`);
                     return true;
                 }
                 const message = 'This file changed outside Plainhand. Overwrite the disk version with your current document?';
@@ -2513,7 +2675,7 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
                     announce('File not saved');
                     return true;
                 }
-                result = await browserFiles.save({ document: doc, content: state.markdown, expectedContent: state.lastDiskContent, force: true });
+                result = await browserFiles.save({ document: doc, content: state.markdown, expectedContent: result.diskContent });
             }
             if (result?.canceled) return true;
             if (result && !result.unavailable && !result.requiresSaveAs) {
@@ -2571,7 +2733,8 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             const options = { filePath, content, expectedContent: state.lastDiskContent };
             let savedContent = content;
             let result = await window.desktopBridge.writeFile(options);
-            if (result?.conflict) {
+            // Overwriting is agreed for the text found on disk. If that changes too, this asks again.
+            while (result?.conflict && !result.requiresSaveAs) {
                 if (state.documentRevision !== documentRevision) return;
                 state.fileConflict = true;
                 renderDocName();
@@ -2582,7 +2745,18 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
                     return;
                 }
                 savedContent = state.markdown;
-                result = await window.desktopBridge.writeFile({ ...options, content: savedContent, force: true });
+                const agreed = typeof result.diskContent === 'string' ? { expectedContent: result.diskContent } : { force: true };
+                result = await window.desktopBridge.writeFile({ ...options, content: savedContent, ...agreed });
+            }
+            if (result?.requiresSaveAs) {
+                // The path is a link that leads to another file now.
+                queuedSave = null;
+                if (state.documentRevision !== documentRevision) return;
+                state.fileConflict = 'moved';
+                renderDocName();
+                renderStatusHint();
+                announce(`This name now leads to a different file · ${saveAsLabel()} instead`);
+                return;
             }
             if (!result?.canceled && state.documentRevision === documentRevision) {
                 markFileSaved(result.filePath || filePath, savedContent, documentRevision, result.recentId);
@@ -2744,12 +2918,12 @@ async function handleDocumentLinkClick(event) {
     }
 }
 
-function confirmReplaceDocument() {
+function confirmReplaceDocument(replacement = 'another file') {
     if (!state.markdown && !(state.currentFilePath && state.markdown !== state.lastSavedMarkdown)) return true;
     if (state.currentFilePath && state.markdown === state.lastSavedMarkdown) return true;
     const message = state.currentFilePath && state.markdown !== state.lastSavedMarkdown
-        ? `Discard unsaved changes to ${state.currentFileName} and open another file?`
-        : 'Replace the current document with another file?';
+        ? `Discard unsaved changes to ${state.currentFileName} and replace it with ${replacement}?`
+        : `Replace the current document with ${replacement}?`;
     return window.confirm(message);
 }
 
@@ -2798,6 +2972,7 @@ async function openDocument() {
             if (result && !result.canceled) loadDocumentData(result);
         } catch (error) {
             console.error('Open failed:', error);
+            announce('Could not open this file');
         }
         return;
     }
@@ -2872,30 +3047,90 @@ function loadBrowserFile(file) {
     }
     const reader = new FileReader();
     reader.addEventListener('load', () => loadDocumentData({ name: file.name, content: String(reader.result || ''), recentId: file.recentId }));
+    reader.addEventListener('error', () => announce('Could not open this file'));
     reader.readAsText(file);
 }
 
-async function pasteFromClipboard() {
-    try {
-        let html = '';
-        if (navigator.clipboard?.read) {
-            const items = await navigator.clipboard.read();
-            for (const item of items) {
-                if (item.types.includes('text/html')) {
-                    html = await (await item.getType('text/html')).text();
-                    break;
-                }
-            }
+async function readClipboard() {
+    if (navigator.clipboard?.read) {
+        for (const item of await navigator.clipboard.read()) {
+            if (!item.types.includes('text/html')) continue;
+            const read = async (type) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+            return { html: await read('text/html'), text: await read('text/plain') };
         }
-        const text = html ? '' : await navigator.clipboard.readText();
+    }
+    return { html: '', text: await navigator.clipboard.readText() };
+}
+
+/** Reading the clipboard can wait for permission. Tells whether the page is still as it was. */
+function samePageCheck() {
+    const page = () => [state.documentRevision, state.markdown, state.view, activeFormat()];
+    const before = page();
+    return () => page().every((value, index) => value === before[index]);
+}
+
+/** The toolbar's Paste does what ⌘V does. On a blank page the text is read as Markdown. */
+async function pasteAtCursor() {
+    if (!state.markdown && !state.currentFileName) {
+        replaceWithClipboard();
+        return;
+    }
+    if (blockRichMutation()) return;
+    const range = window.PlainRichFormat?.range() || null;
+    const isSamePage = samePageCheck();
+    let clip;
+    try {
+        clip = await readClipboard();
+    } catch {
+        if (isSamePage()) placeRichCaret(range);
+        announce(`Press ${platformLabel('⌘')}V to paste here`);
+        return;
+    }
+    if (!clip.html && !clip.text) {
+        announce('Clipboard is empty');
+        return;
+    }
+    if (!isSamePage()) {
+        announce('The text changed. Try pasting again');
+        return;
+    }
+    placeRichCaret(range);
+    insertRichContent(clip);
+}
+
+function placeRichCaret(range) {
+    const editor = elements.richEditor;
+    editor.focus({ preventScroll: Boolean(range) });
+    const target = range || document.createRange();
+    if (!range) {
+        const last = editor.lastElementChild;
+        if (last && !last.matches('table, pre, hr')) target.selectNodeContents(last);
+        else target.selectNodeContents(editor);
+        target.collapse(false);
+    }
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(target);
+}
+
+async function replaceWithClipboard() {
+    const isSamePage = samePageCheck();
+    try {
+        const { html, text } = await readClipboard();
         if (!html && !text) {
             announce('Clipboard is empty');
             return;
         }
-        if (!confirmReplaceDocument()) return;
+        if (!isSamePage()) {
+            announce('The text changed. Try pasting again');
+            return;
+        }
+        if (!confirmReplaceDocument('the clipboard')) return;
         window.PlainRecent?.beforeClear?.({ withUndo: false });
         state.documentRevision += 1;
         browserDocument = null;
+        checkFolderForDocument();
+        localImageCache.clear();
         state.currentFileName = '';
         state.currentFilePath = '';
         state.currentFileKind = '';
@@ -2903,26 +3138,45 @@ async function pasteFromClipboard() {
         state.lastDiskContent = '';
         state.fileConflict = false;
         state.recoveredDocument = false;
+        state.recoveredSourcePath = '';
+        state.recoveryBaseline = null;
+        state.recoveryLastSavedMarkdown = '';
+        state.recoveryKind = '';
         renderDocName();
         if (html) setDocumentFromHtml(html);
         else setDocumentFromMarkdown(text);
         focusActiveEditor();
     } catch {
-        focusActiveEditor();
+        if (isSamePage()) focusActiveEditor();
         announce(`Press ${platformLabel('⌘')}V to paste here`);
     }
+}
+
+let insertingRich = false;
+
+function insertRichContent({ html, text }) {
+    const at = window.getSelection().anchorNode;
+    if (html && (at?.nodeType === Node.ELEMENT_NODE ? at : at?.parentElement)?.closest('pre')) {
+        // Code is plain text. A link or picture inside it could not be saved.
+        text = text || new DOMParser().parseFromString(html, 'text/html').body.textContent;
+        html = '';
+    }
+    insertingRich = true; // the browser reports each step; save once at the end
+    try {
+        if (html) document.execCommand('insertHTML', false, sanitizeHtml(html, { preserveStyles: true }));
+        else document.execCommand('insertText', false, text || '');
+    } finally {
+        insertingRich = false;
+    }
+    syncFromRich({ flash: true });
+    enableRichTasks();
 }
 
 function insertRichClipboard(event) {
     if (blockRichMutation(event)) return;
     event.preventDefault();
     const html = event.clipboardData?.getData('text/html');
-    if (html) {
-        document.execCommand('insertHTML', false, sanitizeHtml(html, { preserveStyles: true }));
-    } else {
-        document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') || '');
-    }
-    syncFromRich({ flash: true });
+    insertRichContent({ html, text: event.clipboardData?.getData('text/plain') });
 }
 
 function insertPlainClipboard(event) {
@@ -3870,6 +4124,7 @@ function handleEscape(event) {
     }
     if (document.activeElement === elements.markdownEditor) tabReleased = true;
     if (jumpOpen()) closeJump();
+    else if (state.settingsOpen && !elements.clearConfirm.hidden) closeClearConfirm();
     else if (state.settingsOpen) closeSettings();
     else if (outlineDrawerOpen) {
         event.preventDefault();
@@ -3992,6 +4247,27 @@ function handleGlobalKeydown(event) {
     }
 }
 
+/** Open a dropped file with its link to the original where the browser or the Mac app can give one. */
+async function openDroppedFile(dataTransfer) {
+    const file = dataTransfer?.files?.[0];
+    if (!file) return;
+    // A drop can only be read during its own event, so ask for the handle before anything waits.
+    const item = Array.from(dataTransfer.items || []).find((entry) => entry.kind === 'file');
+    const canLink = !window.desktopBridge && browserFiles?.supported && browserFiles.openHandle;
+    const pending = window.desktopBridge?.openDroppedFile ? window.desktopBridge.openDroppedFile(file)
+        : canLink ? item?.getAsFileSystemHandle?.()?.then((handle) => browserFiles.openHandle(handle)) : null;
+    try {
+        const linked = await pending;
+        if (linked) {
+            loadDocumentData(linked);
+            return;
+        }
+    } catch (error) {
+        console.warn('Opening the dropped file as a copy:', error);
+    }
+    loadBrowserFile(file);
+}
+
 function setDragOverlay(visible) {
     elements.dragOverlay.hidden = !visible;
 }
@@ -4013,7 +4289,7 @@ function setupDragAndDrop() {
         event.preventDefault();
         state.dragDepth = 0;
         setDragOverlay(false);
-        loadBrowserFile(event.dataTransfer?.files?.[0]);
+        openDroppedFile(event.dataTransfer);
     });
 }
 
@@ -4054,6 +4330,8 @@ function setupDesktopIntegration() {
     });
 
     window.desktopBridge?.onOpenFile?.((fileData) => loadDocumentData(fileData));
+    window.desktopBridge?.onOpenFileFailed?.(() => announce('Could not open this file'));
+    window.desktopBridge?.onFileDrag?.((over) => setDragOverlay(over));
 }
 
 function bindEvents() {
@@ -4069,7 +4347,7 @@ function bindEvents() {
     elements.richEditor.addEventListener('input', (event) => {
         if (event.target?.matches?.('input[type="checkbox"]')) return;
         // A command made of several edits is saved once, when it finishes.
-        if (window.PlainRichFormat?.running()) return;
+        if (insertingRich || window.PlainRichFormat?.running()) return;
         if (blockRichMutation()) {
             renderRichFromMarkdown();
             return;
@@ -4153,9 +4431,10 @@ function bindEvents() {
 
     [elements.pasteButton, elements.emptyPasteButton].forEach((button) => {
         button.addEventListener('mousedown', (event) => event.preventDefault());
-        button.addEventListener('click', pasteFromClipboard);
+        button.addEventListener('click', pasteAtCursor);
     });
     elements.emptyOpenButton.addEventListener('click', openDocument);
+    elements.emptyDraftsButton.addEventListener('click', showSavedDrafts);
     elements.copyButton.addEventListener('click', copyMarkdown);
     elements.copyFormattedButton.addEventListener('click', copyFormatted);
     elements.jumpButton.addEventListener('click', toggleJump);
@@ -4174,7 +4453,10 @@ function bindEvents() {
     elements.settingsClose.addEventListener('click', closeSettings);
     elements.themeButton.addEventListener('click', cycleTheme);
     elements.settingsBackdrop.addEventListener('click', closeSettings);
-    elements.clearSavedButton.addEventListener('click', clearSavedData);
+    elements.clearSavedButton.addEventListener('click', askToClearSaved);
+    elements.clearCancelButton.addEventListener('click', () => closeClearConfirm());
+    elements.clearConfirmButton.addEventListener('click', clearSavedData);
+    elements.saveCopyButton.addEventListener('click', () => saveMarkdown({ saveAs: true }));
     elements.reconnectFileButton.addEventListener('click', reconnectRecoveredFile);
     elements.fileInput.addEventListener('change', () => loadBrowserFile(elements.fileInput.files?.[0]));
     elements.readerContent.addEventListener('click', handleDocumentLinkClick);
@@ -4232,6 +4514,215 @@ function bindChromeMotion() {
     }, { capture: true, passive: true });
 }
 
+// ---- Drafts ----
+
+/** Show a stored draft. It stays detached from any file until that file is opened again. */
+function restoreDraft(snapshot) {
+    state.currentFileName = typeof snapshot.name === 'string' ? snapshot.name : '';
+    state.recoveredDocument = true;
+    state.recoveredSourcePath = typeof snapshot.filePath === 'string' ? snapshot.filePath : '';
+    state.recoveryBaseline = typeof snapshot.lastDiskContent === 'string' ? snapshot.lastDiskContent : null;
+    state.recoveryLastSavedMarkdown = typeof snapshot.lastSavedMarkdown === 'string' ? snapshot.lastSavedMarkdown : '';
+    state.recoveryKind = typeof snapshot.kind === 'string' ? snapshot.kind : '';
+    setDocumentFromMarkdown(snapshot.markdown, { persist: false });
+    state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;
+    state.lastDiskContent = state.recoveryBaseline ?? '';
+    if (typeof snapshot.positionId === 'string' && snapshot.positionId) state.positionId = snapshot.positionId;
+}
+
+function matchingPosition(stored) {
+    return stored?.version === 1 && state.positionId === stored.positionId && Number.isInteger(stored.index) &&
+        stored.index >= 0 && Number.isInteger(stored.count) && Number.isFinite(stored.offset) && stored.offset >= 0 &&
+        Number.isFinite(stored.fraction) && stored.fraction >= 0 && stored.fraction <= 1 ? stored : null;
+}
+
+function loadBrowserDraft() {
+    const contentKeys = [STORAGE_KEYS.draftSnapshot, STORAGE_KEYS.document, STORAGE_KEYS.oldContent, STORAGE_KEYS.legacyContent];
+    try {
+        // A tab still running the earlier version can write these again, so look every time.
+        const stored = [...contentKeys, STORAGE_KEYS.documentMeta, STORAGE_KEYS.readingPosition]
+            .map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value !== null);
+        if (stored.some(([key]) => contentKeys.includes(key))) {
+            const saved = readJsonStorage([STORAGE_KEYS.draftSnapshot]);
+            const valid = saved?.version === 1 && typeof saved.markdown === 'string';
+            const name = readJsonStorage([STORAGE_KEYS.documentMeta])?.name;
+            const old = valid ? saved : { version: 1, markdown: loadDocument({ migrate: false }), name: typeof name === 'string' ? name : '' };
+            if (typeof old.positionId !== 'string' || !old.positionId) old.positionId = newPositionId();
+            if (old.markdown || old.name) {
+                try {
+                    browserDrafts.importLegacy(old, readJsonStorage([STORAGE_KEYS.readingPosition]), stored);
+                } catch (error) {
+                    console.warn('Unable to move the earlier draft:', error);
+                    browserDrafts.clear();
+                    return old; // still shown, and still where it was
+                }
+            } else {
+                stored.forEach(([key, value]) => { if (localStorage.getItem(key) === value) localStorage.removeItem(key); });
+            }
+        }
+    } catch (error) {
+        console.warn('Unable to read an earlier draft:', error);
+    }
+    return browserDrafts.load();
+}
+
+function setupBrowserDrafts() {
+    if (!browserDrafts) return;
+    const check = () => {
+        renderEmptyDrafts();
+        if (!browserDrafts.isGone()) return;
+        // Cleared from another tab. The text is only on this page until the next edit saves it again.
+        browserDrafts.forget();
+        state.recoveryWriteFailed = true;
+        renderStatusHint();
+        if (hasUnpersistedDocument()) announce('This draft was cleared in another tab · Save to keep it');
+    };
+    window.addEventListener('storage', (event) => {
+        if (event.storageArea === window.localStorage && (event.key === null || event.key.startsWith('plainhand.draft'))) check();
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        browserDrafts.resume();
+        check();
+    });
+    renderEmptyDrafts();
+    browserDrafts.tidy();
+}
+
+function renderEmptyDrafts() {
+    elements.emptyDraftsButton.hidden = !browserDrafts || Boolean(state.markdown) || browserDrafts.others().length === 0;
+}
+
+function showSavedDrafts() {
+    openSettings();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        elements.savedDraftsHeading.scrollIntoView({ block: 'nearest' });
+        elements.savedDraftsHeading.focus({ preventScroll: true });
+    }));
+}
+
+const draftDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let deletedDrafts = new Map(); // id -> what Undo needs, until Settings closes
+
+function draftRow(item) {
+    const row = document.createElement('li');
+    row.className = 'draft-item';
+    row.dataset.draft = item.id;
+    const words = document.createElement('div');
+    words.className = 'draft-words';
+    const title = document.createElement('p');
+    title.className = 'draft-title';
+    title.textContent = item.title;
+    const detail = document.createElement('p');
+    detail.className = 'draft-detail';
+    words.append(title, detail);
+    row.append(words);
+    const action = (label, name, run) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'setting-option';
+        button.textContent = label;
+        button.setAttribute('aria-label', name);
+        button.addEventListener('click', run);
+        row.append(button);
+    };
+    if (item.deleted) {
+        detail.textContent = 'Deleted';
+        action('Undo', `Undo deleting ${item.title}`, () => restoreDeletedDraft(item.id));
+        return row;
+    }
+    detail.textContent = [item.name && `Changes to ${item.name}`, draftDate.format(item.savedAt), item.open && 'Already open in another tab'].filter(Boolean).join(' · ');
+    if (!item.open) {
+        action('Open', `Open ${item.title}`, () => openSavedDraft(item.id));
+        action('Delete', `Delete ${item.title}`, () => deleteSavedDraft(item));
+    }
+    return row;
+}
+
+async function renderSavedDrafts({ fresh = false } = {}) {
+    if (!browserDrafts) return;
+    if (fresh) deletedDrafts = new Map();
+    const draw = () => {
+        const focused = document.activeElement?.closest?.('.draft-item')?.dataset.draft;
+        const items = [...browserDrafts.others(), ...[...deletedDrafts.values()].map(({ item }) => ({ ...item, deleted: true }))]
+            .sort((a, b) => b.savedAt - a.savedAt);
+        elements.draftList.replaceChildren(...items.map(draftRow));
+        elements.savedDrafts.hidden = !items.length;
+        if (focused) focusDraft(focused);
+    };
+    draw();
+    await browserDrafts.refreshOpen();
+    draw();
+}
+
+function focusDraft(id) {
+    const row = [...elements.draftList.children].find((node) => node.dataset.draft === id);
+    (row?.querySelector('button:last-of-type') || elements.savedDraftsHeading).focus();
+}
+
+async function deleteSavedDraft(item) {
+    let undo;
+    try {
+        undo = await browserDrafts.remove(item.id, item.savedAt);
+    } catch (error) {
+        announce('Could not delete this draft');
+        return;
+    }
+    if (undo) deletedDrafts.set(item.id, { item, undo });
+    renderSavedDrafts();
+    renderEmptyDrafts();
+    focusDraft(item.id);
+    if (undo) announce('Draft deleted', { toast: false });
+    else announce('This draft was opened or changed in another tab, so it was kept');
+}
+
+function restoreDeletedDraft(id) {
+    let restored;
+    try {
+        restored = deletedDrafts.get(id)?.undo();
+    } catch (error) {
+        announce('Could not bring this draft back · storage is full');
+        return;
+    }
+    deletedDrafts.delete(id);
+    renderSavedDrafts();
+    renderEmptyDrafts();
+    focusDraft(restored);
+    announce('Draft restored', { toast: false });
+}
+
+function openSavedDraft(id) {
+    if (hasUnpersistedDocument() && !window.confirm('The text on this page is not saved. Open the draft anyway?')) return;
+    flushReadingPosition({ force: true });
+    const snapshot = browserDrafts.openDraft(id);
+    if (!snapshot) {
+        announce('That draft is no longer saved');
+        renderSavedDrafts();
+        return;
+    }
+    window.PlainRecent?.beforeClear?.({ withUndo: false });
+    cancelUndoOnEdit(); // Undo for an earlier New must not land in this draft
+    clearReplacementUndo();
+    browserDocument = null;
+    checkFolderForDocument();
+    localImageCache.clear();
+    state.documentRevision += 1;
+    state.currentFilePath = '';
+    state.currentFileKind = '';
+    state.fileConflict = false;
+    state.recoveryWriteFailed = false;
+    resetEditorViewState();
+    restoreDraft(snapshot);
+    renderDocName();
+    renderStatusHint();
+    closeSettings();
+    openReader();
+    resetEditorViewState();
+    const position = matchingPosition(browserDrafts.loadPosition());
+    if (position) restoreReadingPosition(position);
+    announce('Draft opened');
+}
+
 function initialize() {
     if (window.desktopBridge?.appVersion) {
         document.getElementById('appVersion').textContent = 'Plainhand ' + window.desktopBridge.appVersion;
@@ -4243,34 +4734,24 @@ function initialize() {
     renderSettingsRows();
     renderShortcutList();
     renderStatusHint();
-    const snapshot = readJsonStorage([STORAGE_KEYS.draftSnapshot]);
-    const legacyMeta = readJsonStorage([STORAGE_KEYS.documentMeta]);
-    const legacyDocument = loadDocument();
+    const snapshot = browserDrafts ? loadBrowserDraft() : readJsonStorage([STORAGE_KEYS.draftSnapshot]);
     const validSnapshot = snapshot?.version === 1 && typeof snapshot.markdown === 'string';
-    const savedDocument = validSnapshot ? snapshot.markdown : legacyDocument;
-    if (validSnapshot) {
-        state.currentFileName = typeof snapshot.name === 'string' ? snapshot.name : '';
-        state.recoveredDocument = true;
-        state.recoveredSourcePath = typeof snapshot.filePath === 'string' ? snapshot.filePath : '';
-        state.recoveryBaseline = typeof snapshot.lastDiskContent === 'string' ? snapshot.lastDiskContent : null;
-        state.recoveryLastSavedMarkdown = typeof snapshot.lastSavedMarkdown === 'string' ? snapshot.lastSavedMarkdown : '';
-        state.recoveryKind = typeof snapshot.kind === 'string' ? snapshot.kind : '';
-    } else if (typeof legacyMeta?.name === 'string' && legacyMeta.name) {
-        // Legacy local drafts did not preserve a safe disk baseline; keep them detached.
-        state.currentFileName = legacyMeta.name;
-        state.recoveredDocument = true;
-    }
-    renderFormat();
-    setDocumentFromMarkdown(savedDocument, { persist: false });
-    if (validSnapshot) {
-        state.lastSavedMarkdown = state.recoveryLastSavedMarkdown;
-        state.lastDiskContent = state.recoveryBaseline ?? '';
-        if (typeof snapshot.positionId === 'string' && snapshot.positionId) state.positionId = snapshot.positionId;
-    }
+    const savedDocument = validSnapshot ? snapshot.markdown : browserDrafts ? '' : loadDocument();
     let savedPosition = null;
+    renderFormat();
+    if (validSnapshot) {
+        restoreDraft(snapshot);
+    } else {
+        const legacyMeta = browserDrafts ? null : readJsonStorage([STORAGE_KEYS.documentMeta]);
+        if (typeof legacyMeta?.name === 'string' && legacyMeta.name) {
+            // Legacy local drafts did not preserve a safe disk baseline; keep them detached.
+            state.currentFileName = legacyMeta.name;
+            state.recoveredDocument = true;
+        }
+        setDocumentFromMarkdown(savedDocument, { persist: false });
+    }
     if (validSnapshot && snapshot.markdown && state.preferences.autoSave && !state.recoveryWriteFailed) {
-        const stored = readJsonStorage([STORAGE_KEYS.readingPosition]);
-        if (typeof snapshot.positionId !== 'string' || !snapshot.positionId) {
+        if (!browserDrafts && (typeof snapshot.positionId !== 'string' || !snapshot.positionId)) {
             // Older snapshot: add the id once, only if storage still holds exactly what was loaded.
             try {
                 const current = JSON.parse(localStorage.getItem(STORAGE_KEYS.draftSnapshot));
@@ -4279,9 +4760,7 @@ function initialize() {
                 }
             } catch (error) { /* resume is optional */ }
         }
-        if (stored?.version === 1 && state.positionId === stored.positionId && Number.isInteger(stored.index) &&
-            stored.index >= 0 && Number.isInteger(stored.count) && Number.isFinite(stored.offset) && stored.offset >= 0 &&
-            Number.isFinite(stored.fraction) && stored.fraction >= 0 && stored.fraction <= 1) savedPosition = stored;
+        savedPosition = matchingPosition(browserDrafts ? browserDrafts.loadPosition() : readJsonStorage([STORAGE_KEYS.readingPosition]));
     }
     renderDocName();
     renderStatusHint();
@@ -4291,6 +4770,7 @@ function initialize() {
     renderOutlineChrome();
     if (savedDocument) openReader();
     setupReadingPosition(savedPosition);
+    setupBrowserDrafts();
 }
 
 initialize();

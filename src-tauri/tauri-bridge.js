@@ -3,6 +3,7 @@
     ? performance.timeOrigin + performance.now() : Date.now();
   let unsavedRevision = Math.round(unsavedClock * 1000);
   let lastNeedsPrompt = null;
+  let openFailed = () => {};
   function tauri() {
     if (!window.__TAURI__) {
       throw new Error('Tauri APIs are unavailable');
@@ -47,7 +48,7 @@
       return {
         canceled: false,
         ...file,
-        kind: inferDocumentKind(file.filePath, file.content)
+        kind: inferDocumentKind(file.targetPath, file.content)
       };
     },
     saveFile: async (options = {}) => {
@@ -59,12 +60,13 @@
       return { canceled: false, filePath };
     },
     writeFile: async ({ filePath, content, expectedContent, force = false }) => {
-      const conflict = await tauri().core.invoke('write_document', { filePath, content, expectedContent, force });
-      return conflict ? { conflict: true } : { canceled: false, filePath };
+      const [outcome, diskContent] = await tauri().core.invoke('write_document', { filePath, content, expectedContent, force });
+      if (outcome === 'moved') return { conflict: true, requiresSaveAs: true };
+      return outcome === 'conflict' ? { conflict: true, diskContent } : { canceled: false, filePath };
     },
     openRelativeFile: async ({ baseFilePath, href }) => {
       const file = await tauri().core.invoke('open_relative_file', { baseFilePath, href });
-      return { canceled: false, ...file, kind: inferDocumentKind(file.filePath, file.content) };
+      return { canceled: false, ...file, kind: inferDocumentKind(file.targetPath, file.content) };
     },
     readRelativeImage: ({ baseFilePath, src }) => tauri().core.invoke('read_relative_image', { baseFilePath, src }),
     setUnsavedState: ({ needsPrompt } = {}) => {
@@ -80,20 +82,29 @@
     startDragging: () => tauri().window.getCurrentWindow().startDragging(),
     setAppIconTheme: () => {},
     onMenuAction: (callback) => subscribe('menu-action', callback),
+    onOpenFileFailed: (callback) => {
+      if (typeof callback === 'function') openFailed = callback;
+      return subscribe('open-file-failed', callback);
+    },
+    onFileDrag: (callback) => subscribe('file-drag', callback),
     onOpenFile: (callback) => {
       if (typeof callback !== 'function') return () => {};
 
       let disposed = false;
       let unlisten = null;
-      tauri().event.listen('open-file', (event) => callback(event.payload)).then(async (stop) => {
+      const open = (file) => callback({ ...file, kind: inferDocumentKind(file.targetPath, file.content) });
+      tauri().event.listen('open-file', (event) => open(event.payload)).then(async (stop) => {
         if (disposed) {
           stop();
           return;
         }
 
         unlisten = stop;
-        const file = await tauri().core.invoke('take_pending_open_file');
-        if (!disposed && file) callback(file);
+        // What happened before the page was ready to listen.
+        const { file, failed } = await tauri().core.invoke('take_pending_open_file');
+        if (disposed) return;
+        if (file) open(file);
+        if (failed) openFailed();
       });
 
       return () => {

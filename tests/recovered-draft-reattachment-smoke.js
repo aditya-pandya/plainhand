@@ -83,11 +83,11 @@ async function main() {
     assert.equal(initial.recovered, true, 'snapshot should restore in detached recovered state');
     assert.equal(initial.text, draft, 'recovery should show the draft');
 
-    const snapshotBeforeAutosaveToggle = await evaluate(window, `localStorage.getItem('inkdown.draftSnapshot')`);
+    const snapshotBeforeAutosaveToggle = await evaluate(window, `localStorage.getItem('plainhand.draft.' + browserDrafts.id)`);
     await evaluate(window, `document.getElementById('settingsButton').click();
       [...document.querySelectorAll('#settingsRows .setting-row')]
         .find(row => row.textContent.includes('Auto-save')).querySelectorAll('button')[1].click();`);
-    const snapshotWithAutosaveOff = await evaluate(window, `localStorage.getItem('inkdown.draftSnapshot')`);
+    const snapshotWithAutosaveOff = await evaluate(window, `localStorage.getItem('plainhand.draft.' + browserDrafts.id)`);
     assert.equal(snapshotWithAutosaveOff, snapshotBeforeAutosaveToggle,
       'turning Auto-save off must retain the existing recovered-draft snapshot unchanged');
     await evaluate(window, `document.querySelectorAll('#settingsRows .setting-row')` +
@@ -132,13 +132,13 @@ async function main() {
     await evaluate(window, `window.confirm = () => true;
       loadBrowserFile(new File(['Fresh browser document.\\n'], 'replacement.md', { type: 'text/markdown' }));`);
     await waitFor(() => evaluate(window, `state.currentFileName === 'replacement.md'`), 'browser document should replace recovered draft');
-    const replacementSnapshot = JSON.parse(await evaluate(window, `localStorage.getItem('inkdown.draftSnapshot')`));
+    const replacementSnapshot = JSON.parse(await evaluate(window, `localStorage.getItem('plainhand.draft.' + browserDrafts.id)`));
     assert.equal(replacementSnapshot.markdown, 'Fresh browser document.\n', 'replacement browser document should become the next snapshot');
     assert.equal(replacementSnapshot.filePath, '', 'replacement snapshot must not retain the old recovered file path');
     assert.equal(replacementSnapshot.lastDiskContent, 'Fresh browser document.\n', 'replacement snapshot must not retain the old disk baseline');
 
     // Legacy browser recovery remains detached and has no reconnect affordance.
-    await evaluate(window, `localStorage.removeItem('inkdown.draftSnapshot');
+    await evaluate(window, `browserDrafts.clearAll(); sessionStorage.clear();
       localStorage.setItem('inkdown.doc', ${JSON.stringify(draft)});
       localStorage.setItem('inkdown.docMeta', JSON.stringify({ name: 'legacy.md' }));`);
     await reload(window);
@@ -158,11 +158,11 @@ async function main() {
     // A full storage area must preserve the previous authoritative snapshot and protect exits.
     const exactRetryText = '# Quota retry\n\nExact recovery text: café 🖋️\n';
     await evaluate(window, 'persistDocument()');
-    const priorSnapshot = await evaluate(window, `localStorage.getItem('inkdown.draftSnapshot')`);
+    const priorSnapshot = await evaluate(window, `localStorage.getItem('plainhand.draft.' + browserDrafts.id)`);
     assert.notEqual(priorSnapshot, null, 'quota test requires an existing authoritative snapshot');
     assert.equal(JSON.parse(priorSnapshot).markdown, draft);
     const failure = await evaluate(window, `(() => {
-      window.__priorSnapshot = localStorage.getItem('inkdown.draftSnapshot');
+      window.__priorSnapshot = localStorage.getItem('plainhand.draft.' + browserDrafts.id);
       window.__originalSetItem = Storage.prototype.setItem;
       Storage.prototype.setItem = function () { throw new DOMException('Full', 'QuotaExceededError'); };
       state.markdown = ${JSON.stringify(exactRetryText)};
@@ -174,14 +174,14 @@ async function main() {
       return { failed: state.recoveryWriteFailed, prompt: window.__needsPrompt,
         prevented: event.defaultPrevented,
         status: document.getElementById('hintText').dataset.state,
-        preserved: localStorage.getItem('inkdown.draftSnapshot') === window.__priorSnapshot };
+        preserved: localStorage.getItem('plainhand.draft.' + browserDrafts.id) === window.__priorSnapshot };
     })()`);
     assert.deepEqual(failure, { failed: true, prompt: true, prevented: true, status: 'warning', preserved: true });
     const retry = await evaluate(window, `(() => {
       Storage.prototype.setItem = window.__originalSetItem;
       persistDocument();
       return { failed: state.recoveryWriteFailed, prompt: window.__needsPrompt,
-        text: JSON.parse(localStorage.getItem('inkdown.draftSnapshot')).markdown };
+        text: JSON.parse(localStorage.getItem('plainhand.draft.' + browserDrafts.id)).markdown };
     })()`);
     assert.deepEqual(retry, { failed: false, prompt: false, text: exactRetryText });
     assert.notEqual(await evaluate(window, `document.getElementById('hintText').dataset.state`), 'warning',

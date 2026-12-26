@@ -19,8 +19,11 @@
         ['orderedList', 'Numbered list', ['Mod', 'Shift', '7']],
         ['taskList', 'Task list', ['Mod', 'Shift', '9']],
         ['fencedCode', 'Code block', ['Mod', 'Shift', 'K']],
-        ['rule', 'Divider']
+        ['rule', 'Divider'],
+        ['replaceClipboard', 'Replace with clipboard']
     ];
+    const INLINE_TAG = { bold: 'strong, b', italic: 'em, i', underline: 'u', strike: 'del, s, strike' };
+    const NATIVE_TAG = { bold: 'b', italic: 'i', underline: 'u', strike: 's' }; // the ones browsers can take off again
     const HEADING = 'h1, h2, h3, h4, h5, h6';
     const BLOCK = `p, div, li, pre, blockquote, td, th, ${HEADING}`;
     const TOP_BLOCK = /^(P|DIV|H[1-6])$/;
@@ -144,12 +147,245 @@
         return QUERY[id] ? Boolean(query(QUERY[id])) : false;
     }
 
+    // Markdown can't keep two spaces at the edge of a piece of code, so a link must not cut there.
+    function splitsSpaces({ code, range }) {
+        const piece = (cut) => { const part = document.createRange(); part.selectNodeContents(code); cut(part); return part.toString(); };
+        const before = piece((part) => part.setEnd(range.startContainer, range.startOffset));
+        const after = piece((part) => part.setStart(range.endContainer, range.endOffset));
+        const inside = range.toString();
+        // Two characters on each side of a cut are enough to tell.
+        const meet = (left, right) => {
+            const [end, start] = [left.slice(-2), right.slice(0, 2)];
+            return end.length - end.trimEnd().length + start.length - start.trimStart().length > 1;
+        };
+        return Boolean((before && meet(before, inside)) || (after && meet(inside, after)));
+    }
+
+    const textNodes = (root) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const found = [];
+        while (walker.nextNode()) found.push(walker.currentNode);
+        return found;
+    };
+
+    // What a reader gets: each visible character with its formatting and link, each picture, and where
+    // lines of text begin. Spaces are left out, because Markdown moves them outside. `except` leaves
+    // one kind of formatting out.
+    function reading(root, except) {
+        const tags = Object.values(INLINE_TAG).filter((tag) => tag !== except);
+        const known = new Map();
+        // Each address is written out once and then by number, because it is repeated for every character.
+        const address = (node) => {
+            const link = node.closest('a[href]');
+            if (!link) return '';
+            const full = `[${link.getAttribute('href')} ${link.title}]`;
+            if (!known.has(full)) {
+                known.set(full, `[${known.size}]`);
+                found.push(full);
+            }
+            return known.get(full);
+        };
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        const found = [];
+        let block = null;
+        let broken = false;
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const at = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+            if (at.closest('pre')) continue;
+            if (node.nodeName === 'BR') broken = true;
+            let text = '';
+            if (node.nodeName === 'A' && !node.textContent.trim() && !node.querySelector('img')) text = `()${address(node)}`;
+            else if (node.nodeName === 'IMG') text = `<${node.getAttribute('src')} ${node.alt}>${address(node)}`;
+            else if (node.nodeType === Node.TEXT_NODE) {
+                const styles = (at.closest('code') ? 'code' : tags.map((tag) => (at.closest(tag) ? 1 : 0)).join('')) + address(at);
+                text = Array.from(node.data.replace(/\s/g, ''), (character) => character + styles).join('');
+            }
+            if (!text) continue;
+            const holder = at.closest(BLOCK);
+            if (holder !== block) found.push('\n');
+            else if (broken) found.push('\\');
+            block = holder;
+            broken = false;
+            found.push(text);
+        }
+        return found.join('');
+    }
+
+    // The part of a text node inside the range, as [from, to], or null when there is none.
+    function selectedPart(node, range) {
+        const from = node === range.startContainer ? range.startOffset : 0;
+        const to = node === range.endContainer ? range.endOffset : node.length;
+        return from < to && range.intersectsNode(node) ? [from, to] : null;
+    }
+
+    // `copyRoot` holds a copy of these text nodes. Finds the selected text in it, cut to the selection.
+    function selectedCopies(originals, copyRoot, range) {
+        const copies = textNodes(copyRoot);
+        return originals.flatMap((node, index) => {
+            const part = selectedPart(node, range);
+            if (!part) return [];
+            const copy = copies[index];
+            if (part[1] < copy.length) copy.splitText(part[1]);
+            return [part[0] ? copy.splitText(part[0]) : copy];
+        });
+    }
+
+    // Puts a tag around the selected text in a copy, the way browsers do: neighbours that are selected
+    // whole share one tag.
+    function wrapCopy(originals, copyRoot, range, id) {
+        const skip = `${INLINE_TAG[id]}, pre, code`;
+        const tag = INLINE_TAG[id].split(',')[0];
+        const chosen = new Set(selectedCopies(originals, copyRoot, range));
+        const [first] = chosen;
+        const isWhole = (node) => {
+            if (node.nodeType === Node.TEXT_NODE) return chosen.has(node);
+            // The new tag starts right at the first piece of text, inside any style it already has.
+            if (node.nodeType !== Node.ELEMENT_NODE || node.contains(first) || isBlock(node) || /^(BR|IMG|INPUT)$/.test(node.nodeName)) return false;
+            const texts = textNodes(node);
+            return texts.length > 0 && texts.every((text) => chosen.has(text)) && !node.matches(skip) && !node.querySelector(skip);
+        };
+        const visit = (parent) => {
+            let mark = null;
+            Array.from(parent.childNodes).forEach((node) => {
+                if (isWhole(node)) {
+                    if (!mark) {
+                        mark = document.createElement(tag);
+                        node.before(mark);
+                    }
+                    mark.append(node);
+                    return;
+                }
+                mark = null;
+                if (node.nodeType === Node.ELEMENT_NODE && !node.matches(skip)) visit(node);
+            });
+        };
+        visit(copyRoot);
+    }
+
+    // Takes one piece of text out of a tag around it. The rest of the tag stays, before and after.
+    function liftOut(text, tag) {
+        const part = document.createRange();
+        let depth = 0; // how many links and other styles the cut goes through
+        for (let node = text.parentElement; node !== tag; node = node.parentElement) depth += 1;
+        const move = (side) => {
+            const rest = tag.cloneNode(false);
+            rest.append(part.extractContents());
+            // Each of those leaves a copy of itself at the cut, which can be empty.
+            const edge = side === 'before' ? 'lastChild' : 'firstChild';
+            let cut = rest;
+            for (let n = 0; n < depth; n += 1) cut = cut[edge];
+            while (cut !== rest && !cut.firstChild) {
+                const parent = cut.parentNode;
+                cut.remove();
+                cut = parent;
+            }
+            // A line break or an empty link alone needs no style.
+            if (rest.textContent || rest.querySelector('img')) tag[side](rest);
+            else tag[side](...rest.childNodes);
+        };
+        part.setStart(tag, 0);
+        part.setEndBefore(text);
+        move('before');
+        part.setStartAfter(text);
+        part.setEnd(tag, tag.childNodes.length);
+        move('after');
+        tag.replaceWith(...tag.childNodes);
+    }
+
+    function unwrapCopy(originals, copyRoot, range, id) {
+        selectedCopies(originals, copyRoot, range).forEach((text) => {
+            for (let tag = text.parentElement.closest(INLINE_TAG[id]); tag; tag = text.parentElement.closest(INLINE_TAG[id])) liftOut(text, tag);
+        });
+    }
+
+    // Browsers only take off a style that sits directly around the text, and they don't know <del>.
+    function isOutOfReach(text, id) {
+        const tag = closest(text, INLINE_TAG[id]);
+        return Boolean(tag) && (tag !== text.parentElement || tag.nodeName === 'DEL');
+    }
+
+    // Puts a style directly around the text at the caret, inside any others, where browsers can turn it off.
+    function moveInside(originals, copyRoot, caretText, id) {
+        const text = textNodes(copyRoot)[originals.indexOf(caretText)];
+        for (let tag = text.parentElement.closest(INLINE_TAG[id]); tag; tag = text.parentElement.closest(INLINE_TAG[id])) liftOut(text, tag);
+        const mark = document.createElement(NATIVE_TAG[id]);
+        text.replaceWith(mark);
+        mark.append(text);
+    }
+
+    // What to change by hand when a style is turned off, or null when the browser can do it.
+    function removal(id, ctx) {
+        const { range } = ctx;
+        if (range.collapsed) {
+            const text = range.startContainer;
+            return text.nodeType === Node.TEXT_NODE && isOutOfReach(text, id)
+                ? { texts: [text], change: (originals, copy) => moveInside(originals, copy, text, id) } : null;
+        }
+        const texts = textNodes(editor()).filter((node) => selectedPart(node, range) && closest(node, INLINE_TAG[id]));
+        return texts.some((text) => isOutOfReach(text, id)) ? { texts, change: (originals, copy) => unwrapCopy(originals, copy, range, id) } : null;
+    }
+
+    function turnOff(id, ctx) {
+        const atCaret = ctx.range.collapsed; // asked now, because the edit below moves this range
+        const byHand = removal(id, ctx);
+        if (byHand) {
+            const lines = [];
+            byHand.texts.forEach((text) => {
+                if (lines.at(-1)?.intersectsNode(text)) return; // the text comes in order
+                const block = blockOf(text);
+                let child = text;
+                while (child.parentNode !== block) child = child.parentNode;
+                lines.push(lineRange(child, child));
+            });
+            // From the last line up, so the places above stay right.
+            keepSelection(() => lines.reverse().forEach((line) => {
+                const copy = document.createElement('div');
+                copy.append(line.cloneContents());
+                byHand.change(textNodes(line.commonAncestorContainer).filter((node) => line.intersectsNode(node)), copy);
+                selectRange(line);
+                exec('insertHTML', copy.innerHTML);
+            }));
+        }
+        if (!byHand || atCaret) exec(RICH_EXEC[id]);
+    }
+
+    // Markdown can't write every mix of styles on part of a word. Try it on a copy first, because
+    // a mix it can't write would turn into asterisks when the document is opened again.
+    function survives(id, ctx) {
+        const { range } = ctx;
+        const active = isActive(id, ctx);
+        if (!INLINE_TAG[id] || (range.collapsed && !active) || (id === 'bold' && active && ctx.heading)) return true;
+        const byHand = active ? removal(id, ctx) : null;
+        if (range.collapsed && !byHand) return true;
+        const blocks = Array.from(editor().childNodes).filter((node) => range.intersectsNode(node));
+        const originals = blocks.flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node] : textNodes(node)));
+        const trial = document.createElement('div');
+        blocks.forEach((node) => trial.append(node.cloneNode(true)));
+        const reopened = () => {
+            const root = document.createElement('div');
+            root.innerHTML = markdownToHtml(richHtmlToMarkdown(trial));
+            return root;
+        };
+        const before = reopened();
+        const wasRight = reading(before) === reading(trial);
+        if (byHand) byHand.change(originals, trial);
+        else if (active) unwrapCopy(originals, trial, range, id);
+        else wrapCopy(originals, trial, range, id);
+        const after = reopened();
+        // Text that already read differently is not this change's doing, but it must not get worse.
+        const tag = INLINE_TAG[id];
+        return wasRight ? reading(after) === reading(trial) : reading(after, tag) === reading(before, tag);
+    }
+
     // Why a tool can't be used at the caret, or '' when it can.
     function unavailable(id, selected) {
         const kind = /^h[1-6]$/.test(id) ? 'heading' : id;
         if (id === 'taskList' && state.preferences.flavor !== 'GFM') return 'Task lists need the GFM setting for Markdown';
         if (!selected) return '';
         const ctx = scopeOf(id, selected);
+        if (ctx.code && INLINE_TAG[kind] && !isActive(kind, ctx)) return 'Not available inside inline code';
+        if (kind === 'link' && ctx.code && !ctx.link && splitsSpaces(ctx)) return 'Switch to Markdown to link part of this code';
         if (ctx.cell && IN_TABLE.has(kind)) return 'Not available inside a table';
         if (ctx.spansCode) return 'Select text without the code block';
         if (ctx.pre && IN_CODE.has(kind)) return 'Not available inside a code block';
@@ -580,6 +816,14 @@
         const copy = holder.querySelector('[data-rewrite]');
         copy.removeAttribute('data-rewrite');
         change(copy);
+        // Plain text put back over a line that was all one tag would land inside that tag again.
+        if (!holder.firstElementChild && line.toString() === tag.textContent) {
+            keepSelection(() => {
+                select(tag);
+                exec('removeFormat');
+            });
+            return;
+        }
         keepSelection(() => {
             selectRange(line);
             exec('insertHTML', holder.innerHTML);
@@ -636,9 +880,16 @@
             announce('Headings are already bold');
             return;
         }
+        // Browsers drop a link when text inside it is replaced, so the whole line goes back in.
+        const line = document.createRange();
+        line.selectNodeContents(ctx.heading);
         const holder = document.createElement('div');
-        holder.append(ctx.range.cloneContents());
-        wrapInline(ctx.range, 'strong', holder.innerHTML);
+        holder.append(line.cloneContents());
+        wrapCopy(textNodes(ctx.heading), holder, ctx.range, 'bold');
+        keepSelection(() => {
+            selectRange(line);
+            exec('insertHTML', holder.innerHTML);
+        });
     }
 
     function toggleQuote(ctx) {
@@ -742,6 +993,7 @@
         else if (id === 'bold' && ctx.heading) boldInHeading(ctx);
         else if (RICH_EXEC[id]) {
             if (/List$/.test(id)) toggleBullets(id, ctx);
+            else if (INLINE_TAG[id] && isActive(id, ctx)) turnOff(id, ctx);
             else {
                 // A divider goes in where the selection ends, and leaves the selected text alone.
                 if (id === 'rule') window.getSelection().collapse(ctx.range.endContainer, ctx.range.endOffset);
@@ -770,6 +1022,10 @@
         if (id === 'link') {
             openLinkDialog(ctx.range, ctx.link);
             return true;
+        }
+        if (ctx && !survives(id, ctx)) {
+            announce('Markdown can’t write that mix. Try the whole word');
+            return false;
         }
         return edit(() => apply(id, ctx, exact));
     }
@@ -940,7 +1196,7 @@
                 const button = Array.from(document.querySelectorAll('.format-tool[data-command]'))
                     .find((tool) => (TOOLBAR_COMMAND_IDS[tool.dataset.command] || tool.dataset.command) === id);
                 return !button?.getClientRects().length;
-            }).map(([id, name, keys]) => ({ id, name, keys, role: id === 'rule' || id === 'link' ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
+            }).map(([id, name, keys]) => ({ id, name, keys, role: ['rule', 'link', 'replaceClipboard'].includes(id) ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
         const reasons = new Set();
         menu.panel.replaceChildren(...rows.map((row) => {
             const item = document.createElement('button');
@@ -1022,6 +1278,11 @@
 
     function choose(menu, item) {
         if (item.getAttribute('aria-disabled') === 'true') return;
+        if (item.dataset.id === 'replaceClipboard') {
+            close();
+            replaceWithClipboard();
+            return;
+        }
         backToText(menu);
         run(item.dataset.id, { exact: true });
     }
@@ -1089,5 +1350,5 @@
         render();
     }
 
-    window.PlainRichFormat = { init, run, render, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag };
+    window.PlainRichFormat = { init, run, render, range: currentRange, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag };
 }());

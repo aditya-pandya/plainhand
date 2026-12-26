@@ -1863,6 +1863,70 @@ kbd {
     box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
+.clear-confirm {
+    margin: 4px 0 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.clear-confirm p {
+    margin: 0;
+}
+
+.clear-confirm .clear-confirm-title {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.clear-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.draft-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.draft-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 6px 0;
+}
+
+.draft-words {
+    flex: 1;
+    min-width: 0;
+}
+
+.draft-words p {
+    margin: 0;
+}
+
+.draft-title {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.draft-detail {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
 .setting-danger {
     border: 1px solid var(--border-color);
     color: var(--danger);
@@ -2368,11 +2432,8 @@ kbd {
     }
 }
 
-/* The wordmark gives way before the switch and controls can collide. */
-@media (max-width: 719px) {
-    /* Keep actionable save states in view without competing with the text. */
-    .status-hint[data-state="saved"] { display: none; }
-
+/* A save state that needs attention gets its own line before the buttons can cut it off. */
+@media (max-width: 919px) {
     .status-hint:is([data-state="warning"], [data-state="unsaved"], [data-state="off"]) {
         flex: 1 0 100%;
         order: -1;
@@ -2388,6 +2449,22 @@ kbd {
         line-height: 1.35;
     }
 
+    .statusbar {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        height: auto;
+        min-height: 32px;
+        padding: 0 8px 0 16px;
+        row-gap: 0;
+    }
+
+    .document-stats { margin-right: auto; }
+}
+
+/* The wordmark gives way before the switch and controls can collide. */
+@media (max-width: 719px) {
+    .status-hint[data-state="saved"] { display: none; }
+
     .status-hint[data-state="warning"] { color: var(--danger); }
     .statusbar:has(#compactName:not([hidden])) .document-stats { display: none; }
     #compactName:not([hidden]) {
@@ -2396,15 +2473,6 @@ kbd {
         flex: 1;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    .statusbar {
-        flex-wrap: wrap;
-        justify-content: space-between;
-        height: auto;
-        min-height: 32px;
-        padding: 0 8px 0 16px;
-        row-gap: 0;
     }
 
 

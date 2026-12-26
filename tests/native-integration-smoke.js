@@ -100,6 +100,25 @@ async function run() {
   await waitFor(() => win.getRepresentedFilename() === source, 'Open should reactivate a native file after clear');
   await invoke("clearNow({confirmNew:true});");
   await waitFor(() => !win.getRepresentedFilename(), 'New should clear native represented file');
+  // A real file drop keeps its link, so Save writes back to the original.
+  const wc = win.webContents;
+  wc.debugger.attach('1.3');
+  const drop = async (file) => {
+    const data = { items: [], files: [file], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await wc.debugger.sendCommand('Input.dispatchDragEvent', { type, x: 400, y: 400, data });
+  };
+  await drop(linked);
+  await waitFor(() => invoke(`state.currentFilePath === ${JSON.stringify(linked)}`), 'A dropped file should open with its path');
+  assert.equal(await invoke('elements.dragOverlay.hidden'), true);
+  await invoke("elements.markdownEditor.textContent = '# Linked and edited'; syncFromMarkdown(); saveMarkdown();");
+  await waitFor(() => fs.readFileSync(linked, 'utf8') === '# Linked and edited', 'Save should write to the dropped file');
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(profile, 'missing.md')] });
+  await invoke('openDocument()');
+  assert.equal(await invoke('elements.toast.textContent'), 'Could not open this file');
+  dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+  await invoke("elements.toast.textContent = ''; openDocument()");
+  assert.equal(await invoke('elements.toast.textContent'), '', 'cancelling is not an error');
+  await invoke("clearNow()");
   assert.deepEqual(await bridge('clearRecentFiles'), []);
   assert.deepEqual(await bridge('listRecentFiles'), []);
   await bridge('setActiveFile', null);

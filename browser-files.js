@@ -69,24 +69,36 @@
         try { handles = await env.showOpenFilePicker({ multiple: false, types: [{ description: 'Documents', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm'] } }] }); }
         catch (error) { if (error?.name === 'AbortError') return { canceled: true }; throw error; }
         const handle = handles?.[0]; if (!handle) return { canceled: true };
+        return this.openHandle(handle);
+      },
+      /** A chosen or dropped file, with what Save needs to write back to it. */
+      async openHandle(handle) {
+        if (!handle || (handle.kind && handle.kind !== 'file')) throw new Error('Choose a Markdown, text, or HTML file');
         const name = handle.name || 'document.md';
         if (!supported(name)) throw new Error('Choose a Markdown, text, or HTML file');
         const content = await readText(handle);
         const ext = extension(name);
         return candidate(handle, name, content, ext === 'md' || ext === 'markdown' ? 'markdown' : ext === 'txt' ? 'text' : 'html');
       },
-      async save({ document, content, expectedContent = document?.expectedContent, force = false } = {}) {
+      async save({ document, content, expectedContent = document?.expectedContent } = {}) {
         if (!document?.handle || !document.browserFile) return { unavailable: true };
         if (document.kind !== 'markdown' || !['md', 'markdown'].includes(extension(document.filePath))) return { unsupported: true, requiresSaveAs: true };
         await readablePermission(document.handle);
-        let current;
-        try { current = await readText(document.handle); }
-        catch (error) {
-          if (error?.name === 'NotFoundError' || error?.code === 'ENOENT') return { conflict: true, missing: true, requiresSaveAs: true };
-          throw error;
-        }
-        if (!force && current !== expectedContent) return { conflict: true };
+        const problem = async () => {
+          let current;
+          try { current = await readText(document.handle); }
+          catch (error) {
+            if (error?.name === 'NotFoundError' || error?.code === 'ENOENT') return { conflict: true, missing: true, requiresSaveAs: true };
+            throw error;
+          }
+          return current !== expectedContent ? { conflict: true, diskContent: current } : null;
+        };
+        const found = await problem();
+        if (found) return found;
         await createWritable(document.handle);
+        // The permission question can stay open while another program saves the file.
+        const changed = await problem();
+        if (changed) return changed;
         const saved = String(content ?? ''); await writeText(document.handle, saved);
         return { canceled: false, filePath: document.filePath, content: saved, expectedContent: saved };
       },

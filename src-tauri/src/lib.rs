@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -25,16 +25,25 @@ const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 struct OpenedFile {
     file_path: String,
+    /// Where the path led. It differs when the path is a link.
+    target_path: String,
     name: String,
     content: String,
+}
+
+#[derive(Serialize)]
+struct PendingOpen {
+    file: Option<OpenedFile>,
+    failed: bool,
 }
 
 #[derive(Default)]
 struct DesktopBridgeState {
     open_file_listener_ready: AtomicBool,
     pending_open_file: Mutex<Option<OpenedFile>>,
-    opened_document_paths: Mutex<HashSet<PathBuf>>,
-    writable_markdown_paths: Mutex<HashSet<PathBuf>>,
+    pending_open_failed: AtomicBool,
+    /// Each opened path and the file on disk it led to. Saving goes only to that file.
+    opened_documents: Mutex<HashMap<PathBuf, PathBuf>>,
     unsaved_state: Mutex<(u64, bool)>,
     unsaved_prompt_open: AtomicBool,
     quit_requested: AtomicBool,
@@ -48,33 +57,87 @@ fn read_supported_file(path: &Path) -> Option<OpenedFile> {
         return None;
     }
 
+    let target = fs::canonicalize(path).ok()?;
+    if !fs::metadata(&target).ok()?.is_file() {
+        return None;
+    }
     Some(OpenedFile {
         file_path: path.to_string_lossy().into_owned(),
         name: path.file_name()?.to_string_lossy().into_owned(),
-        content: fs::read_to_string(path).ok()?,
+        content: fs::read_to_string(&target).ok()?,
+        target_path: target.to_string_lossy().into_owned(),
     })
 }
 
-fn authorize_document_path(state: &DesktopBridgeState, path: &Path) {
-    let extension = path.extension().and_then(|value| value.to_str());
-    if extension
-        .is_some_and(|value| SUPPORTED_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
-    {
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| extensions.contains(&value.to_ascii_lowercase().as_str()))
+}
+
+/// Call once the file has been read or written.
+fn remember_document(state: &DesktopBridgeState, path: &Path, target: PathBuf) {
+    if has_extension(path, SUPPORTED_EXTENSIONS) {
         state
-            .opened_document_paths
+            .opened_documents
             .lock()
             .unwrap()
-            .insert(path.to_path_buf());
+            .insert(path.to_path_buf(), target);
     }
-    if extension
-        .is_some_and(|value| matches!(value.to_ascii_lowercase().as_str(), "md" | "markdown"))
-    {
-        state
-            .writable_markdown_paths
-            .lock()
-            .unwrap()
-            .insert(path.to_path_buf());
+}
+
+/// Whether nothing is at this path any more, or None when it now leads to a different file.
+fn still_leads_to(path: &Path, target: &Path) -> Result<Option<bool>, String> {
+    match fs::canonicalize(path) {
+        Ok(current) => Ok((current == target).then_some(false)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let is_link =
+                fs::symlink_metadata(path).is_ok_and(|info| info.file_type().is_symlink());
+            let folder = path
+                .parent()
+                .and_then(|parent| fs::canonicalize(parent).ok());
+            let same_name = match (path.file_name(), target.file_name()) {
+                (Some(name), Some(old)) => {
+                    name.to_string_lossy().to_lowercase() == old.to_string_lossy().to_lowercase()
+                }
+                _ => false,
+            };
+            let same_place = !is_link && same_name && folder.as_deref() == target.parent();
+            Ok(same_place.then_some(true))
+        }
+        Err(error) => Err(error.to_string()),
     }
+}
+
+/// Saves to the file that was opened: "saved", "conflict" with the text on disk when it changed, or
+/// "moved" when the path now leads to a different file.
+fn save_opened_document(
+    state: &DesktopBridgeState,
+    path: &Path,
+    content: &str,
+    expected: Option<&str>,
+    force: bool,
+) -> Result<(&'static str, Option<String>), String> {
+    let target = state.opened_documents.lock().unwrap().get(path).cloned();
+    let Some(target) = target.filter(|target| has_extension(target, &["md", "markdown"])) else {
+        return Err("The file must be opened or saved in Plainhand first".into());
+    };
+    let Some(missing) = still_leads_to(path, &target)? else {
+        return Ok(("moved", None));
+    };
+    if !force {
+        let expected = expected.ok_or_else(|| "Expected file content must be text".to_string())?;
+        let on_disk = if missing {
+            None
+        } else {
+            read_on_disk(&target)?
+        };
+        if on_disk.as_deref() != Some(expected) {
+            return Ok(("conflict", on_disk));
+        }
+    }
+    fs::write(&target, content).map_err(|error| error.to_string())?;
+    Ok(("saved", None))
 }
 
 fn resolve_relative_path(
@@ -83,7 +146,7 @@ fn resolve_relative_path(
     reference: &str,
 ) -> Result<PathBuf, String> {
     let base = Path::new(base_file_path);
-    if !state.opened_document_paths.lock().unwrap().contains(base) {
+    if !state.opened_documents.lock().unwrap().contains_key(base) {
         return Err("Open the document in Plainhand before following local links".into());
     }
     let raw_path = reference.trim().split(['?', '#']).next().unwrap_or("");
@@ -121,10 +184,11 @@ fn image_mime_type(path: &Path, data: &[u8]) -> Result<&'static str, String> {
     Ok(mime)
 }
 
-fn content_conflicts(path: &Path, expected: &str) -> Result<bool, String> {
+/// None when the file is gone.
+fn read_on_disk(path: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(path) {
-        Ok(on_disk) => Ok(on_disk != expected),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Ok(on_disk) => Ok(Some(on_disk)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -171,25 +235,30 @@ fn prompt_to_discard(app: tauri::AppHandle, on_discard: impl FnOnce() + Send + '
 }
 
 fn queue_open_file(app: &tauri::AppHandle, path: PathBuf) {
+    let state = app.state::<DesktopBridgeState>();
+    let is_listening = || state.open_file_listener_ready.load(Ordering::Acquire);
     let Some(file) = read_supported_file(&path) else {
+        if !is_listening() || app.emit_to("main", "open-file-failed", ()).is_err() {
+            state.pending_open_failed.store(true, Ordering::Release);
+        }
         return;
     };
 
-    let state = app.state::<DesktopBridgeState>();
-    authorize_document_path(&state, &path);
-    if !state.open_file_listener_ready.load(Ordering::Acquire)
-        || app.emit_to("main", "open-file", &file).is_err()
-    {
+    remember_document(&state, &path, PathBuf::from(&file.target_path));
+    if !is_listening() || app.emit_to("main", "open-file", &file).is_err() {
         *state.pending_open_file.lock().unwrap() = Some(file);
     }
 }
 
 #[tauri::command]
-fn take_pending_open_file(state: tauri::State<'_, DesktopBridgeState>) -> Option<OpenedFile> {
+fn take_pending_open_file(state: tauri::State<'_, DesktopBridgeState>) -> PendingOpen {
     state
         .open_file_listener_ready
         .store(true, Ordering::Release);
-    state.pending_open_file.lock().unwrap().take()
+    PendingOpen {
+        file: state.pending_open_file.lock().unwrap().take(),
+        failed: state.pending_open_failed.swap(false, Ordering::AcqRel),
+    }
 }
 
 #[tauri::command]
@@ -217,7 +286,7 @@ fn open_document(
     let path = path.into_path().map_err(|error| error.to_string())?;
     let opened =
         read_supported_file(&path).ok_or_else(|| "Could not open this document".to_string())?;
-    authorize_document_path(&state, &path);
+    remember_document(&state, &path, PathBuf::from(&opened.target_path));
     Ok(Some(opened))
 }
 
@@ -248,7 +317,8 @@ fn save_document_as(
     };
     let path = path.into_path().map_err(|error| error.to_string())?;
     fs::write(&path, content).map_err(|error| error.to_string())?;
-    authorize_document_path(&state, &path);
+    let target = fs::canonicalize(&path).map_err(|error| error.to_string())?;
+    remember_document(&state, &path, target);
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
@@ -259,20 +329,14 @@ fn write_document(
     content: String,
     expected_content: Option<String>,
     force: bool,
-) -> Result<bool, String> {
-    let path = Path::new(&file_path);
-    if !state.writable_markdown_paths.lock().unwrap().contains(path) {
-        return Err("The file must be opened or saved in Plainhand first".into());
-    }
-    if !force {
-        let expected =
-            expected_content.ok_or_else(|| "Expected file content must be text".to_string())?;
-        if content_conflicts(path, &expected)? {
-            return Ok(true);
-        }
-    }
-    fs::write(path, content).map_err(|error| error.to_string())?;
-    Ok(false)
+) -> Result<(&'static str, Option<String>), String> {
+    save_opened_document(
+        &state,
+        Path::new(&file_path),
+        &content,
+        expected_content.as_deref(),
+        force,
+    )
 }
 
 #[tauri::command]
@@ -284,7 +348,7 @@ fn open_relative_file(
     let path = resolve_relative_path(&state, &base_file_path, &href)?;
     let opened = read_supported_file(&path)
         .ok_or_else(|| "Only Markdown, text, and HTML documents can be opened".to_string())?;
-    authorize_document_path(&state, &path);
+    remember_document(&state, &path, PathBuf::from(&opened.target_path));
     Ok(opened)
 }
 
@@ -601,11 +665,7 @@ pub fn run() {
             if let Some(urls) = app.deep_link().get_current()? {
                 for url in urls {
                     if let Ok(path) = url.to_file_path() {
-                        if let Some(file) = read_supported_file(&path) {
-                            let state = app.state::<DesktopBridgeState>();
-                            authorize_document_path(&state, &path);
-                            *state.pending_open_file.lock().unwrap() = Some(file);
-                        }
+                        queue_open_file(app.handle(), path);
                     }
                 }
             }
@@ -625,6 +685,20 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
+            }
+            // The window takes file drops before the page can see them.
+            if let tauri::WindowEvent::DragDrop(drag) = event {
+                let app = window.app_handle();
+                let over =
+                    matches!(drag, tauri::DragDropEvent::Enter { paths, .. } if !paths.is_empty());
+                if !matches!(drag, tauri::DragDropEvent::Over { .. }) {
+                    let _ = app.emit_to("main", "file-drag", over);
+                }
+                if let tauri::DragDropEvent::Drop { paths, .. } = drag {
+                    if let Some(path) = paths.first() {
+                        queue_open_file(app, path.clone());
+                    }
+                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
@@ -682,7 +756,7 @@ mod tests {
         let state = DesktopBridgeState::default();
         let base_text = base.to_str().unwrap();
         assert!(resolve_relative_path(&state, base_text, "../assets/figure.png").is_err());
-        authorize_document_path(&state, &base);
+        remember_document(&state, &base, fs::canonicalize(&base).unwrap());
         assert_eq!(
             resolve_relative_path(&state, base_text, "../assets/figure.png?size=2#top").unwrap(),
             fs::canonicalize(&image).unwrap()
@@ -697,10 +771,106 @@ mod tests {
         let folder = test_folder();
         let file = folder.join("note.md");
         fs::write(&file, "original").unwrap();
-        assert!(!content_conflicts(&file, "original").unwrap());
-        assert!(content_conflicts(&file, "stale").unwrap());
+        assert_eq!(read_on_disk(&file).unwrap().as_deref(), Some("original"));
         fs::remove_file(&file).unwrap();
-        assert!(content_conflicts(&file, "original").unwrap());
+        assert_eq!(read_on_disk(&file).unwrap(), None);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_never_follows_a_link_to_another_file() {
+        use std::os::unix::fs::symlink;
+        let folder = test_folder();
+        let [note, other, plain, link] =
+            ["note.md", "other.md", "settings", "link.md"].map(|name| folder.join(name));
+        fs::write(&note, "note").unwrap();
+        fs::write(&other, "other").unwrap();
+        fs::write(&plain, "plain").unwrap();
+        let state = DesktopBridgeState::default();
+        let open = |path: &Path| {
+            let file = read_supported_file(path).unwrap();
+            remember_document(&state, path, PathBuf::from(&file.target_path));
+            file
+        };
+        let save = |force| save_opened_document(&state, &link, "edited", Some("note"), force);
+        assert!(save(false).is_err());
+
+        symlink(&note, &link).unwrap();
+        assert_eq!(open(&link).content, "note");
+        assert_eq!(save(false).unwrap().0, "saved");
+        assert_eq!(fs::read_to_string(&note).unwrap(), "edited");
+        assert!(fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            save(false).unwrap(),
+            ("conflict", Some("edited".to_string()))
+        );
+
+        // Pointed at another file, or at nothing: never written, even when asked to overwrite.
+        for target in [&other, &folder.join("gone.md")] {
+            fs::remove_file(&link).unwrap();
+            symlink(target, &link).unwrap();
+            assert_eq!(save(true).unwrap().0, "moved");
+        }
+        assert_eq!(fs::read_to_string(&other).unwrap(), "other");
+        assert!(!folder.join("gone.md").exists());
+
+        // A Markdown name that leads to something else can be read but not saved in place.
+        fs::remove_file(&link).unwrap();
+        symlink(&plain, &link).unwrap();
+        assert_eq!(open(&link).content, "plain");
+        assert!(save(true).is_err());
+
+        // A deleted file can be written again where it was.
+        open(&other);
+        fs::remove_file(&other).unwrap();
+        let again = |force| save_opened_document(&state, &other, "back", Some("other"), force);
+        assert_eq!(again(false).unwrap(), ("conflict", None));
+        assert_eq!(again(true).unwrap().0, "saved");
+
+        fs::create_dir(folder.join("folder.md")).unwrap();
+        assert!(read_supported_file(&folder.join("folder.md")).is_none());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The page reads these exact shapes in tauri-bridge.js.
+    #[test]
+    fn answers_keep_the_shape_the_page_reads() {
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        let json = |body: InvokeResponseBody| match body {
+            InvokeResponseBody::Json(text) => text,
+            _ => panic!("expected JSON"),
+        };
+        let folder = test_folder();
+        let note = folder.join("note.md");
+        fs::write(&note, "note").unwrap();
+        let state = DesktopBridgeState::default();
+        let file = read_supported_file(&note).unwrap();
+        remember_document(&state, &note, PathBuf::from(&file.target_path));
+        let save = |expected| save_opened_document(&state, &note, "new", Some(expected), false);
+        assert_eq!(
+            json(save("old").unwrap().body().unwrap()),
+            r#"["conflict","note"]"#
+        );
+        assert_eq!(
+            json(save("note").unwrap().body().unwrap()),
+            r#"["saved",null]"#
+        );
+        let pending = PendingOpen {
+            file: Some(file),
+            failed: true,
+        };
+        let text = json(pending.body().unwrap());
+        for part in [
+            r#"{"file":{"filePath":"#,
+            r#""targetPath":"#,
+            r#""failed":true"#,
+        ] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 
