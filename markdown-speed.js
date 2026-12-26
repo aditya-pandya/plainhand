@@ -39,40 +39,37 @@
         }
     };
 
-    // Reading a list tries the divider rule on every item, so that rule needs the same check in there.
+    // The rules themselves are checked, not the functions around them, so deeply nested lists need no
+    // more of the call stack than before.
     const checked = new WeakMap();
-    function withCheckedDivider(rules) {
-        if (!checked.has(rules)) {
-            const { hr } = rules.block;
-            const divider = {
-                exec: (source) => (CAN_START.hr(source) ? hr.exec(source) : null),
-                test: (source) => CAN_START.hr(source) && hr.test(source)
-            };
-            const copy = { ...rules, block: { ...rules.block, hr: divider } };
-            checked.set(rules, copy);
-            checked.set(copy, copy);
+    function withChecks(rules) {
+        if (!rules?.block) return rules;
+        if (!checked.has(rules.block)) {
+            const block = { ...rules.block };
+            for (const [name, canStart] of Object.entries(CAN_START)) {
+                const rule = block[name];
+                block[name] = {
+                    exec: (source) => (canStart(source) ? rule.exec(source) : null),
+                    test: (source) => canStart(source) && rule.test(source)
+                };
+            }
+            checked.set(rules.block, block);
+            checked.set(block, block);
         }
-        return checked.get(rules);
+        return { ...rules, block: checked.get(rules.block) };
     }
 
     function install(markdown) {
-        const { list } = markdown.Tokenizer.prototype;
-        const tokenizer = {};
-        // false hands over to the original rule. undefined means that it doesn't match.
-        for (const [name, canStart] of Object.entries(CAN_START)) {
-            tokenizer[name] = (source) => (canStart(source) ? false : undefined);
-        }
-        tokenizer.list = function (source) {
-            if (!CAN_START.list(source)) return undefined;
-            const { rules } = this;
-            this.rules = withCheckedDivider(rules);
-            try {
-                return list.call(this, source);
-            } finally {
-                this.rules = rules;
-            }
-        };
-        markdown.use({ tokenizer });
+        const tokenizer = markdown.defaults.tokenizer || new markdown.Tokenizer();
+        let rules;
+        // Every new lexer hands its rules to the tokenizer.
+        Object.defineProperty(tokenizer, 'rules', {
+            configurable: true,
+            enumerable: true,
+            get: () => rules,
+            set: (next) => { rules = withChecks(next); }
+        });
+        markdown.setOptions({ tokenizer });
         return markdown;
     }
 

@@ -324,10 +324,22 @@ function safeCodeLanguage(node) {
     return language || '';
 }
 
+// Browsers can turn off <s> in the editor but not <del>. Both are written as ~~ in Markdown.
+function useStrikeTag(root) {
+    root.querySelectorAll('del').forEach((node) => {
+        const strike = document.createElement('s');
+        strike.append(...node.childNodes);
+        node.replaceWith(strike);
+    });
+}
+
 function sanitizeHtml(html, { preserveStyles = false } = {}) {
     const template = document.createElement('template');
     template.innerHTML = String(html || '');
-    if (preserveStyles) promoteInlineStyles(template.content);
+    if (preserveStyles) {
+        promoteInlineStyles(template.content);
+        useStrikeTag(template.content);
+    }
 
     const nodes = Array.from(template.content.querySelectorAll('*')).reverse();
     nodes.forEach((node) => {
@@ -526,13 +538,57 @@ function joinPieces(root) {
     root.querySelectorAll('span:not([style])').forEach((span) => span.replaceWith(...span.childNodes));
     const kinds = { B: 'STRONG', I: 'EM', S: 'DEL', STRIKE: 'DEL' };
     const kind = (node) => (node?.nodeType === Node.ELEMENT_NODE && !node.hasAttribute('style') ? kinds[node.nodeName] || node.nodeName : '');
-    root.querySelectorAll('strong, b, em, i, del, s, strike, u, code').forEach((node) => {
-        if (node.parentNode?.nodeName === 'PRE') return;
-        while (kind(node) && kind(node.nextSibling) === kind(node)) {
-            node.append(...node.nextSibling.childNodes);
-            node.nextSibling.remove();
+    const isStyle = (name) => /^(STRONG|EM|DEL|U)$/.test(name);
+    // The tag of this kind around everything in a piece of styled text, however deep it is.
+    const around = (node, name) => {
+        for (let at = node; isStyle(kind(at)); at = at.firstChild) {
+            if (kind(at) === name) return at;
+            if (at.childNodes.length !== 1) return null;
         }
-    });
+        return null;
+    };
+    const moveOutside = (node, name) => {
+        const tag = around(node, name);
+        if (tag === node) return node;
+        tag.replaceWith(...tag.childNodes);
+        node.before(tag);
+        tag.append(node);
+        return tag;
+    };
+    // The character that text starts or ends with once it is written, not counting its styles.
+    const outer = (node, side) => {
+        let at = node;
+        while (at[side] && !/^(A|CODE)$/.test(at.nodeName)) at = at[side];
+        if (at.nodeType !== Node.TEXT_NODE) return '!'; // a link, code or a picture starts and ends with a mark
+        const characters = Array.from(at.data);
+        return (side === 'firstChild' ? characters[0] : characters.at(-1)) || ' ';
+    };
+    const hasMore = (node, name) => ['STRONG', 'EM', 'DEL'].some((other) => other !== name && around(node, other));
+    const isMark = (character) => /[\p{P}\p{S}]/u.test(character);
+    const isLetter = (character) => !isMark(character) && /\S/.test(character);
+    // In ~~a**!b**~~ the bold can't start, because its ** sits between a letter and a mark. ~~a~~**~~!b~~** works.
+    const breaksWhenJoined = (left, right, name) => {
+        if (!/^(DEL|U)$/.test(name) && !around(left, 'DEL') && !around(right, 'DEL')) return false;
+        const [end, start] = [outer(left, 'lastChild'), outer(right, 'firstChild')];
+        return (hasMore(right, name) && isLetter(end) && isMark(start)) || (hasMore(left, name) && isMark(end) && isLetter(start));
+    };
+    // Neighbours share one tag: *a**b***, because *a****b*** would be read back differently.
+    const joinNeighbours = (parent) => {
+        for (let node = parent.firstChild; node; node = node.nextSibling) {
+            for (let next = node.nextSibling; kind(next); next = node.nextSibling) {
+                const same = kind(node) === 'CODE' && kind(next) === 'CODE' ? 'CODE' : ['STRONG', 'EM', 'DEL', 'U'].find((name) => around(node, name) && around(next, name));
+                if (!same || (same !== 'CODE' && breaksWhenJoined(node, next, same))) break;
+                if (same !== 'CODE') {
+                    node = moveOutside(node, same);
+                    next = moveOutside(next, same);
+                }
+                node.append(...next.childNodes);
+                next.remove();
+            }
+            if (node.nodeType === Node.ELEMENT_NODE && node.nodeName !== 'PRE') joinNeighbours(node);
+        }
+    };
+    joinNeighbours(root);
     // Markdown can't end or start bold, a strike or a link with a line break.
     Array.from(root.querySelectorAll('strong, b, em, i, del, s, strike, u, a[href]')).reverse().forEach((node) => {
         while (node.childNodes.length > 1 && node.lastChild.nodeName === 'BR') node.after(node.lastChild);
@@ -633,14 +689,16 @@ function markSavedTasks(root) {
     });
 }
 
-const SAVED_SPACE = '\ufdd0'; // never used in real text, so it is safe to swap back
+// Stand-ins for a saved space while Markdown is written. The first one that the text doesn't use is taken.
+const SPACE_MARKS = Array.from({ length: 32 }, (_, index) => String.fromCharCode(0xfdd0 + index));
+const isSavedBlank = (line) => /^\u00a0+$/.test(line.textContent) && !line.querySelector(':not(br)');
 
 function richHtmlToMarkdown(root = elements.richEditor) {
     if (!turndownService) return root.innerText || root.textContent || '';
     const source = root.cloneNode(true);
-    source.querySelectorAll('p[data-saved-blank]').forEach((line) => {
-        if (/^\u00a0+$/.test(line.textContent)) line.textContent = SAVED_SPACE.repeat(line.textContent.length);
-    });
+    const blanks = Array.from(source.querySelectorAll('p[data-saved-blank]')).filter(isSavedBlank);
+    const spaceMark = blanks.length ? SPACE_MARKS.find((mark) => !source.innerHTML.includes(mark)) : '';
+    if (spaceMark) blanks.forEach((line) => { line.textContent = spaceMark.repeat(line.textContent.length); });
     dropEditingFillers(source);
     // Highlight.js may auto-detect and add a language class to unlabelled
     // code. Serialization must read the language declared by the source.
@@ -654,8 +712,8 @@ function richHtmlToMarkdown(root = elements.richEditor) {
     const normalized = sanitizeHtml(source.innerHTML, { preserveStyles: true });
     try {
         // A checkbox with no label needs the space after it, or it reads as plain text.
-        return turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ')
-            .replaceAll(SAVED_SPACE, '&nbsp;');
+        const markdown = turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ');
+        return spaceMark ? markdown.replaceAll(spaceMark, '&nbsp;') : markdown;
     } catch (error) {
         console.error('Rich text conversion failed:', error);
         return root.innerText || root.textContent || '';
@@ -837,6 +895,7 @@ function dropBlockWhitespace(root) {
 
 function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
+    useStrikeTag(elements.richEditor);
     dropBlockWhitespace(elements.richEditor);
     markSavedTasks(elements.richEditor);
     captureSourcePreservation({ reuse });
@@ -1234,6 +1293,22 @@ function cancelUndoOnEdit() {
     renderClearState();
 }
 
+/** An edit put a link or picture into a code block, where saving would drop its address. */
+function codeGainedContent() {
+    const list = (root) => Array.from(root.querySelectorAll('pre img, pre a[href]'), (node) => node.nodeName +
+        (node.getAttribute('href') || node.getAttribute('data-asterism-relative-src') || node.getAttribute('src')));
+    const now = list(elements.richEditor);
+    if (!now.length) return false;
+    const root = document.createElement('div');
+    root.innerHTML = markdownToHtml(state.markdown);
+    const saved = list(root);
+    return now.some((item) => {
+        const at = saved.indexOf(item);
+        if (at >= 0) saved.splice(at, 1);
+        return at < 0;
+    });
+}
+
 function syncFromRich({ flash = false, replacing = false, keepEmpty = false, history = false } = {}) {
     if (!replacing && !state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         renderRichFromMarkdown();
@@ -1243,12 +1318,18 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     if (!replacing && state.richEditAllowed && state.sourceOnlySnapshot === null && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         state.sourceOnlySnapshot = state.markdown;
     }
+    if (!replacing && codeGainedContent()) {
+        renderRichFromMarkdown();
+        announce('A code block can’t hold a link or picture, so that edit was undone');
+        return;
+    }
     // A guarded edit passed: keep this rich session editable even if it generates source-only syntax.
     state.richEditAllowed = true;
     cancelUndoOnEdit();
     clearReplacementUndo();
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
-    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]')) {
+    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]') &&
+        !Array.from(elements.richEditor.querySelectorAll('p[data-saved-blank]')).some(isSavedBlank)) {
         elements.richEditor.innerHTML = '';
     }
     const previousMarkdown = state.markdown;

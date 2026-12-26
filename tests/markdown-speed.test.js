@@ -12,13 +12,23 @@ function load() {
 const plain = load();
 const fast = install(load());
 
+// Options go to each copy, never to a call: marked keeps the tokenizer in the options object it is given,
+// so a shared one would quietly give both copies the same tokenizer.
 const same = (source) => {
     for (const gfm of [true, false]) {
-        const options = { gfm, breaks: gfm };
-        assert.deepEqual(JSON.parse(JSON.stringify(fast.lexer(source, options))), JSON.parse(JSON.stringify(plain.lexer(source, options))), JSON.stringify(source));
-        assert.equal(fast.parse(source, options), plain.parse(source, options), JSON.stringify(source));
+        for (const copy of [plain, fast]) copy.setOptions({ gfm, breaks: gfm });
+        assert.deepEqual(JSON.parse(JSON.stringify(fast.lexer(source))), JSON.parse(JSON.stringify(plain.lexer(source))), JSON.stringify(source));
+        assert.equal(fast.parse(source), plain.parse(source), JSON.stringify(source));
     }
 };
+
+test('only one copy has the checks', () => {
+    const rules = (copy) => { copy.lexer('a'); return copy.defaults.tokenizer.rules.block; };
+    for (const name of ['hr', 'blockquote', 'list', 'html', 'table']) {
+        assert.ok(rules(plain)[name] instanceof RegExp, name);
+        assert.ok(!(rules(fast)[name] instanceof RegExp), name);
+    }
+});
 
 test('every kind of block is read the same', () => {
     [
@@ -36,4 +46,12 @@ test('random documents are read the same', () => {
     let seed = 20261226;
     const next = (limit) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor((seed / 0x80000000) * limit); };
     for (let count = 0; count < 6000; count += 1) same(Array.from({ length: 2 + next(24) }, () => pieces[next(pieces.length)]).join(''));
+});
+
+test('deeply nested lists still open', () => {
+    // As deep as the library manages by itself, less a small margin for the size of a stack frame.
+    const works = (copy, depth) => { try { copy.lexer('- '.repeat(depth) + 'x'); return true; } catch { return false; } };
+    let depth = 200;
+    while (depth < 6000 && works(plain, depth + 100)) depth += 100;
+    assert.ok(works(fast, Math.floor(depth * 0.9)), `${depth} levels`);
 });

@@ -109,16 +109,21 @@ const CASES = [
   ['code with empty last lines becomes text', '```\none\n\n\n```\n\nz', ['pre', 1, 1], ['#paragraph'], 'one\n\nz'],
   ['one of two code blocks becomes text', '```\none\n```\n\n```\ntwo\n```', ['pre:nth-of-type(2)', 1, 1], ['#paragraph'], '```\none\n```\n\ntwo'],
   ['Shift and Enter in code', '```\nab\n```', ['pre', 1, 1], ['Shift+Enter', '=X'], '```\na\nXb\n```'],
-  ['heading on the second line inside bold', '**one\n~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
-  ['a line break after struck text', 'a ~~gone~~ b', ['del', 4, 4], ['Shift+Enter', '=x'], 'a ~~gone~~  \nx b'],
+  ['heading on the second line inside bold', '**one\n~~two~~**', ['s', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
+  ['strikethrough turned off at the end of struck text', 'a ~~gone~~ b', ['s', 4, 4], ['+strike', '=x'], 'a ~~gone~~x b'],
+  ['italic turned off inside bold', '***word*** b', ['strong', 4, 4], ['@italic', '=x'], '***word*x** b'],
+  ['strikethrough taken off two paragraphs', '~~one *two*~~\n\n~~three~~', ['p', 0, 'p:last-child', 5], ['+strike'], 'one *two*\n\nthree'],
+  ['bold taken off two lines keeps the line break', '**one  \n[two](go.md)**', ['strong', 0, 'strong a', 3], ['@bold'], 'one  \n[two](go.md)'],
+  ['bold in a heading keeps the link', '## See [the plan](plan.md "Plan") now', ['a', 0, 3], ['@bold'], '## See [**the** plan](plan.md "Plan") now'],
+  ['a line break after struck text', 'a ~~gone~~ b', ['s', 4, 4], ['Shift+Enter', '=x'], 'a ~~gone~~  \nx b'],
   ['the only label deleted', '- [x] done', ['li', 1, 5], ['Backspace', '=new'], '- [x] new'],
   ['a file that ends in an empty task', '- keep\n- [x] ', ['li', 4, 4], ['=s'], '- keeps\n- [x] '],
-  ['heading on an indented line', '**one\n  ~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
+  ['heading on an indented line', '**one\n  ~~two~~**', ['s', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
   ['a label deleted before a paragraph', '- [x] done\n\nnext', ['li', 1, 5], ['Backspace', '=new'], '- [x] new\n\nnext'],
   ['an empty finished task before a paragraph', '- [x] \n\nnext', ['p', 4, 4], ['=s'], '- [x] \n\nnexts'],
   ['an empty task between two lists', '- [x] done\n- [ ] \n\n1. first\n\nnext', ['#richEditor > p', 4, 4], ['=s'], '- [x] done\n- [ ] \n\n1. first\n\nnexts'],
   ['an empty task in a quote', '> - [x] \n\nnext', ['#richEditor > p', 4, 4], ['=s'], '> - [x] \n\nnexts'],
-  ['a picture is not lost in a code block', '```\nriver\n```\n\ntulip ![alfa](p.png)', ['pre', 3, 'p', 5], ['Backspace'], '```\nriver\n```\n\ntulip ![alfa](p.png)', { refused: true }],
+  ['a picture is not lost in a code block', '```\nriver\n```\n\ntulip ![alfa](p.png)', ['pre', 3, 'p', 5], ['Backspace'], '```\nriver\n```\n\ntulip ![alfa](p.png)', { message: /can’t hold a link or picture/ }],
 ];
 
 async function main() {
@@ -129,10 +134,11 @@ async function main() {
     win.webContents.debugger.attach('1.3');
     await cdp(win, 'Emulation.setFocusEmulationEnabled', { enabled: true });
     await js(win, "if (state.view === 'reader') closeReader();");
-    for (const [name, markdown, at, steps, expected, { undo = 30, refused = false } = {}] of CASES) {
+    for (const [name, markdown, at, steps, expected, { undo = 30, message = null } = {}] of CASES) {
       await js(win, `(() => {
         if (activeFormat() !== 'rich') setEditFormat('rich');
         hideSourceGuard();
+        elements.toast.hidden = true;
         setDocumentFromMarkdown(${JSON.stringify(markdown)});
         elements.richEditor.focus();
         const at = ${JSON.stringify(at)};
@@ -146,8 +152,9 @@ async function main() {
         else selection.setBaseAndExtent(text, at[1], text, at[2]);
       })()`);
       for (const step of steps) { await perform(win, step); await settle(win); }
-      const result = await js(win, '({ markdown: state.markdown, warned: !elements.sourceGuard.hidden, stable: canonicalMarkdown(state.markdown) === richHtmlToMarkdown() })');
-      assert.equal(result.warned, refused, `${name}: the edit should be ${refused ? 'refused' : 'kept'}, got ${JSON.stringify(result.markdown)}`);
+      const result = await js(win, '({ markdown: state.markdown, warned: !elements.sourceGuard.hidden, said: elements.toast.hidden ? "" : elements.toast.textContent, stable: canonicalMarkdown(state.markdown) === richHtmlToMarkdown() })');
+      assert.equal(result.warned, false, `${name}: the edit should be kept, got ${JSON.stringify(result.markdown)}`);
+      if (message) assert.match(result.said, message, name);
       assert.equal(result.markdown, expected, name);
       assert.ok(result.stable, `${name}: the page should match its saved Markdown`);
       for (let n = 0; n < undo && await js(win, 'state.markdown') !== markdown; n += 1) { win.webContents.undo(); await settle(win); }
@@ -201,6 +208,16 @@ async function main() {
       ['Say *~~italic~~* end', 'bold', 0, 2, 'Say *~~italic~~* end', /can’t write that mix/],
       ['Say *~~italic~~* end', 'bold', 0, 6, 'Say *~~**italic**~~* end', null],
       ['Say *italic* end', 'bold', 0, 2, null, null],
+      // Turning a style off, also from inside another one or on a line that has nothing else.
+      ['Say ~~italic~~ end', 'strike', 0, 6, 'Say italic end', null],
+      ['Say ~~italic~~ end', 'strike', 2, 4, 'Say ~~it~~al~~ic~~ end', null],
+      ['~~italic~~', 'strike', 0, 6, 'italic', null],
+      ['- `italic`', 'code', 0, 6, '- italic', null],
+      ['Say ***italic*** end', 'italic', 0, 6, 'Say **italic** end', null],
+      ['Say ***italic*** end', 'bold', 0, 2, 'Say *it**alic*** end', null],
+      ['Say ***italic*** end', 'bold', 2, 4, 'Say ***italic*** end', /can’t write that mix/],
+      ['*See [italic](u.md) now*', 'italic', 0, 6, '*See* [italic](u.md) *now*', null],
+      ['## See *[italic](u.md "t")*', 'bold', 0, 6, '## See *[**italic**](u.md "t")*', null],
       ['Say `italic` end', 'bold', 0, 6, 'Say `italic` end', /inside inline code/],
       ['Say `italic  bold` end', 'link', 0, 6, 'Say `italic  bold` end', /link part of this code/],
     ]) {
@@ -235,6 +252,59 @@ async function main() {
     await cdp(win, 'Input.insertText', { text: '!' });
     await settle(win);
     assert.equal(await js(win, 'state.markdown'), 'One\n\n&nbsp;\n\nTwo!');
+
+    // It stays when the text beside it goes, and becomes a picture when one is put there.
+    await inWord('&nbsp;\n\nTwo', 'Two', 0, 3);
+    await js(win, "document.execCommand('delete')");
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), '&nbsp;');
+    await inWord('One\n\n&nbsp;\n\nTwo \ufdd0', 'Two', 0, 3);
+    await js(win, "getSelection().selectAllChildren(elements.richEditor.querySelector('p[data-saved-blank]')); document.execCommand('insertHTML', false, '<img src=\"https://q.r/s.png\" alt=\"alfa\">')");
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), 'One\n\n![alfa](https://q.r/s.png)\n\nTwo \ufdd0');
+
+    // Touching pieces share a style only where Markdown can still start and end the ones inside.
+    for (const [html, saved] of [
+      ['<s>a</s><strong><s>!b</s></strong>', '~~a~~**~~!b~~**'],
+      ['<s>a</s><strong><s>b</s></strong>', '~~a**b**~~'],
+      ['<strong><s>a!</s></strong><s>b</s>', '**~~a!~~**~~b~~'],
+      ['<s>a</s><strong><s><a href="go.md">b</a></s></strong>', null],
+      ['<em>it</em><strong><em>alic</em></strong>', '*it**alic***'],
+    ]) {
+      await js(win, `setDocumentFromMarkdown(''); elements.richEditor.innerHTML = ${JSON.stringify(`<p>${html}</p>`)}; elements.richEditor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))`);
+      await settle(win);
+      const now = await js(win, "(() => { const again = document.createElement('div'); again.innerHTML = markdownToHtml(state.markdown); return { markdown: state.markdown, text: again.textContent.trim(), kept: again.querySelectorAll('strong').length }; })()");
+      if (saved) assert.equal(now.markdown, saved);
+      assert.equal(now.text, html.replace(/<[^>]+>/g, ''), `reads the same: ${now.markdown}`);
+      assert.equal(now.kept, html.includes('<strong>') ? 1 : 0);
+    }
+
+    // Swapping a link in code for a picture is noticed too, though the number stays the same.
+    await inWord('<pre>keep <a href="old.md">old</a></pre>\n\ncut ![alfa](p.png)', 'cut', 0, 3);
+    await js(win, `(() => { state.richEditAllowed = true; hideSourceGuard(); const link = elements.richEditor.querySelector('pre a'); const range = document.createRange(); range.selectNode(link); getSelection().removeAllRanges(); getSelection().addRange(range); document.execCommand('insertHTML', false, '<img src="p.png" alt="alfa">'); })()`);
+    await settle(win);
+    assert.match(await js(win, 'state.markdown'), /<a href="old\.md">old<\/a>/);
+    assert.match(await said(), /can’t hold a link/);
+
+    // Code never takes a link, even once the document has been converted to rich text.
+    await inWord('```\nriver\n```\n\ntulip', 'tulip', 0, 5);
+    await js(win, "PlainRichFormat.run('underline')");
+    await settle(win);
+    const converted = await js(win, 'state.markdown');
+    assert.match(converted, /<u>tulip<\/u>/);
+    await js(win, `getSelection().selectAllChildren(elements.richEditor.querySelector('pre code')); document.execCommand('insertHTML', false, '<a href="https://q.r">river</a>')`);
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), converted);
+    assert.equal(await js(win, "elements.richEditor.querySelectorAll('pre a').length"), 0);
+    assert.match(await said(), /can’t hold a link/);
+
+    // The clipboard can wait for permission. What was opened meanwhile is not replaced, and the caret stays put.
+    for (const answer of ['resolve([])', "reject(new Error('denied'))"]) {
+      await js(win, `(() => { state.currentFileName = ''; setDocumentFromMarkdown(''); window.realRead = navigator.clipboard.read; navigator.clipboard.read = () => new Promise((resolve, reject) => { window.answer = () => ${answer}; }); navigator.clipboard.readText = async () => 'from the clipboard'; pasteAtCursor(); setDocumentFromMarkdown('opened meanwhile'); elements.richEditor.focus(); getSelection().collapse(elements.richEditor.firstChild.firstChild, 6); answer(); })()`);
+      await settle(win);
+      assert.equal(await js(win, 'state.markdown'), 'opened meanwhile');
+      assert.equal(await js(win, 'getSelection().anchorOffset'), 6);
+    }
 
     // At every width the row fits, and each tool is in the row or in More, never both.
     for (const width of [1440, 1280, 1024, 900, 768, 640, 390, 375, 320]) {
