@@ -498,5 +498,5 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') savePosition(); });
     }
 
-    window.PlainRecent = { init, beforeSwitch, loaded, saved, beforeClear, reactivate, clearAll: clearRecent, refresh };
+    window.PlainRecent = { init, supported, beforeSwitch, loaded, saved, beforeClear, reactivate, clearAll: clearRecent, refresh };
 })();

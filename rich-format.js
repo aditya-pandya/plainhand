@@ -19,7 +19,8 @@
         ['orderedList', 'Numbered list', ['Mod', 'Shift', '7']],
         ['taskList', 'Task list', ['Mod', 'Shift', '9']],
         ['fencedCode', 'Code block', ['Mod', 'Shift', 'K']],
-        ['rule', 'Divider']
+        ['rule', 'Divider'],
+        ['replaceClipboard', 'Replace with clipboard']
     ];
     const HEADING = 'h1, h2, h3, h4, h5, h6';
     const BLOCK = `p, div, li, pre, blockquote, td, th, ${HEADING}`;
@@ -940,7 +941,7 @@
                 const button = Array.from(document.querySelectorAll('.format-tool[data-command]'))
                     .find((tool) => (TOOLBAR_COMMAND_IDS[tool.dataset.command] || tool.dataset.command) === id);
                 return !button?.getClientRects().length;
-            }).map(([id, name, keys]) => ({ id, name, keys, role: id === 'rule' || id === 'link' ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
+            }).map(([id, name, keys]) => ({ id, name, keys, role: ['rule', 'link', 'replaceClipboard'].includes(id) ? 'menuitem' : 'menuitemcheckbox', checked: isActive(id, ctx) }));
         const reasons = new Set();
         menu.panel.replaceChildren(...rows.map((row) => {
             const item = document.createElement('button');
@@ -1022,6 +1023,11 @@
 
     function choose(menu, item) {
         if (item.getAttribute('aria-disabled') === 'true') return;
+        if (item.dataset.id === 'replaceClipboard') {
+            close();
+            replaceWithClipboard();
+            return;
+        }
         backToText(menu);
         run(item.dataset.id, { exact: true });
     }
@@ -1089,5 +1095,5 @@
         render();
     }
 
-    window.PlainRichFormat = { init, run, render, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag };
+    window.PlainRichFormat = { init, run, render, range: currentRange, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag };
 }());

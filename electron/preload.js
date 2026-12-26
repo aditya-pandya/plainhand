@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 let lastNeedsPrompt = null;
 
 contextBridge.exposeInMainWorld('desktopBridge', {
@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   revealFile: () => ipcRenderer.invoke('desktop:reveal-file'),
   exportPDF: (options) => ipcRenderer.invoke('desktop:export-pdf', options),
   openFile: () => ipcRenderer.invoke('desktop:open-file'),
+  // Only a file the person dropped or picked has a path here. The page never sees or supplies one.
+  openDroppedFile: (file) => {
+    const filePath = webUtils.getPathForFile(file);
+    return filePath ? ipcRenderer.invoke('desktop:open-dropped-file', filePath) : Promise.resolve(null);
+  },
   saveFile: (options) => ipcRenderer.invoke('desktop:save-file', options),
   writeFile: (options) => ipcRenderer.invoke('desktop:write-file', options),
   openRelativeFile: (options) => ipcRenderer.invoke('desktop:open-relative-file', options),

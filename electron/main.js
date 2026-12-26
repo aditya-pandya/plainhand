@@ -511,6 +511,12 @@ function registerIpcHandlers() {
     return readDocument(result.filePaths[0]);
   });
 
+  ipcMain.handle('desktop:open-dropped-file', async (event, filePath) => {
+    if (!isAppUrl(event.sender.getURL())) throw new Error('No document window');
+    if (typeof filePath !== 'string') throw new TypeError('File path must be text');
+    return readDocument(filePath);
+  });
+
   ipcMain.handle('desktop:save-file', async (_event, options = {}) => {
     const targetWindow = getPrimaryWindow();
     const result = await dialog.showSaveDialog(targetWindow, {

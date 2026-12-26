@@ -32,6 +32,17 @@ test('opened Markdown preserves empty content and raw CRLF baseline for conflict
   handle.change('');
   assert.equal((await api.save({ document: opened, content: 'new' })).content, 'new');
 });
+test('a dropped file keeps its handle for Save, and other drops are refused', async () => {
+  const handle = fileHandle('dropped.md', 'base');
+  const api = create({ environment: {} });
+  const opened = await api.openHandle(handle);
+  assert.equal(opened.kind, 'markdown');
+  assert.equal((await api.save({ document: opened, content: 'next' })).content, 'next');
+  assert.equal(handle.value(), 'next');
+  await assert.rejects(api.openHandle({ kind: 'directory', name: 'folder.md' }));
+  await assert.rejects(api.openHandle(fileHandle('picture.png', 'x')));
+  await assert.rejects(api.openHandle(null));
+});
 test('missing opened file requires Save As even when force is requested', async () => {
   const handle = fileHandle('note.markdown', 'base');
   const api = create({ environment: { showOpenFilePicker: async () => [handle] } });

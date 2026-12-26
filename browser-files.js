@@ -69,6 +69,11 @@
         try { handles = await env.showOpenFilePicker({ multiple: false, types: [{ description: 'Documents', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm'] } }] }); }
         catch (error) { if (error?.name === 'AbortError') return { canceled: true }; throw error; }
         const handle = handles?.[0]; if (!handle) return { canceled: true };
+        return this.openHandle(handle);
+      },
+      /** A chosen or dropped file, with what Save needs to write back to it. */
+      async openHandle(handle) {
+        if (!handle || (handle.kind && handle.kind !== 'file')) throw new Error('Choose a Markdown, text, or HTML file');
         const name = handle.name || 'document.md';
         if (!supported(name)) throw new Error('Choose a Markdown, text, or HTML file');
         const content = await readText(handle);

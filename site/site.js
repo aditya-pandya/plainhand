@@ -301,18 +301,22 @@
     stage.classList.remove('settled');
     if (on && !reduce.matches) { void stage.offsetWidth; stage.classList.add('settled'); }
   }
+  var goal = null; /* where a running animation is heading */
   function tween(to, ms) {
-    cancelAnimationFrame(anim);
+    cancelAnimationFrame(anim); goal = null;
     settle(false);
     if (reduce.matches || ms <= 0) { p = to; apply(); return; }
     var from = p, t0 = performance.now();
+    goal = to;
     (function step(now) {
       var t = Math.min(1, (now - t0) / ms), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       p = from + (to - from) * e; apply();
       if (t < 1) anim = requestAnimationFrame(step);
-      else if (to === 1) settle(true);
+      else { goal = null; if (to === 1) settle(true); }
     })(t0);
   }
+  /* reduced motion turned on part way: go straight to the end */
+  reduce.addEventListener('change', function () { if (reduce.matches && goal !== null) tween(goal, 0); });
 
   /* ---------- screen-reader copy (safe DOM) ---------- */
   function inlineInto(parent, chars) {
@@ -367,10 +371,10 @@
   function load(src) { blocks = parse(src); assign(blocks); semantic(); build(); }
 
   /* ---------- wiring ---------- */
-  range.addEventListener('input', function () { cancelAnimationFrame(anim); settle(false); p = range.value / 1000; apply(); });
+  range.addEventListener('input', function () { cancelAnimationFrame(anim); goal = null; settle(false); p = range.value / 1000; apply(); });
   document.getElementById('toSrc').addEventListener('click', function () { tween(0, 1800); });
   document.getElementById('toRead').addEventListener('click', function () { tween(1, 1800); });
-  replay.addEventListener('click', function () { cancelAnimationFrame(anim); p = 0; apply(); if (reduce.matches) { p = 1; apply(); } else setTimeout(function () { tween(1, 2600); }, 250); });
+  replay.addEventListener('click', function () { cancelAnimationFrame(anim); goal = null; p = 0; apply(); if (reduce.matches) { p = 1; apply(); } else setTimeout(function () { tween(1, 2600); }, 250); });
   var editTimer = 0;
   editToggle.addEventListener('click', function () {
     var open = editPanel.hidden; editPanel.hidden = !open; editToggle.setAttribute('aria-expanded', String(open));

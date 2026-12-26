@@ -1863,6 +1863,32 @@ kbd {
     box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
+.clear-confirm {
+    margin: 4px 0 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.clear-confirm p {
+    margin: 0;
+}
+
+.clear-confirm .clear-confirm-title {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.clear-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
 .draft-list {
     margin: 0;
     padding: 0;

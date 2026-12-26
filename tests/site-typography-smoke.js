@@ -119,7 +119,11 @@ async function main() {
       check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       if (width === 1280) {
-        await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        const media = value => wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+        await media('no-preference');
+        await js(`document.getElementById('toSrc').click()`); await wait(500);
+        await media('reduce'); await wait(80);
+        check(await js(`+document.querySelector('#range').value`) === 0, 'turning on reduced motion should finish a running animation');
         for (const [id, expected] of [['toSrc', 0], ['toRead', 1000], ['replay', 1000]]) {
           await js(`document.getElementById('${id}').click()`);
           check(await js(`+document.querySelector('#range').value`) === expected, 'reduced-motion ' + id + ' endpoint');

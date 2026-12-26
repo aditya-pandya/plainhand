@@ -172,6 +172,7 @@ fn prompt_to_discard(app: tauri::AppHandle, on_discard: impl FnOnce() + Send + '
 
 fn queue_open_file(app: &tauri::AppHandle, path: PathBuf) {
     let Some(file) = read_supported_file(&path) else {
+        let _ = app.emit_to("main", "open-file-failed", ());
         return;
     };
 
@@ -625,6 +626,19 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
+            }
+            // The window takes file drops before the page can see them.
+            if let tauri::WindowEvent::DragDrop(drag) = event {
+                let app = window.app_handle();
+                let over = matches!(drag, tauri::DragDropEvent::Enter { paths, .. } if !paths.is_empty());
+                if !matches!(drag, tauri::DragDropEvent::Over { .. }) {
+                    let _ = app.emit_to("main", "file-drag", over);
+                }
+                if let tauri::DragDropEvent::Drop { paths, .. } = drag {
+                    if let Some(path) = paths.first() {
+                        queue_open_file(app, path.clone());
+                    }
+                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();

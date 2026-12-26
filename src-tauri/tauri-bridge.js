@@ -80,6 +80,8 @@
     startDragging: () => tauri().window.getCurrentWindow().startDragging(),
     setAppIconTheme: () => {},
     onMenuAction: (callback) => subscribe('menu-action', callback),
+    onOpenFileFailed: (callback) => subscribe('open-file-failed', callback),
+    onFileDrag: (callback) => subscribe('file-drag', callback),
     onOpenFile: (callback) => {
       if (typeof callback !== 'function') return () => {};
 

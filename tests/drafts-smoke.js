@@ -57,7 +57,7 @@ async function main() {
     await second.run('elements.emptyDraftsButton.click()'); await pause(150);
     assert.equal(await second.run('document.activeElement.id'), 'savedDraftsHeading');
     const row = () => second.run(`[...document.querySelectorAll('.draft-item')].map(node => ({ text: node.innerText.replace(/\\s+/g, ' '), buttons: [...node.querySelectorAll('button')].map(button => button.getAttribute('aria-label')) }))`);
-    let rows = await row(); assert.equal(rows.length, 1); assert.match(rows[0].text, /Open in another tab/); assert.deepEqual(rows[0].buttons, [], 'a draft in use is not opened or deleted here');
+    let rows = await row(); assert.equal(rows.length, 1); assert.match(rows[0].text, /Already open in another tab/); assert.deepEqual(rows[0].buttons, [], 'a draft in use is not opened or deleted here');
     first.destroy(); await pause(150);
     await second.run('renderSavedDrafts()'); rows = await row(); assert.deepEqual(rows[0].buttons, ['Open tab 0 edit 59', 'Delete tab 0 edit 59']);
     await second.run(`document.querySelector('.draft-item button:last-of-type').click()`); await pause(60);
