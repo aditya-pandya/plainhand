@@ -270,17 +270,17 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .win-switch button{position:relative;min-width:72px;height:30px;padding:0 14px;border:0;background:none;color:var(--t-ink2);font:500 13px/1 var(--app);cursor:pointer;transition:color .24s var(--ease-out)}
 .win-switch button.on{color:var(--t-ink);font-weight:620}
 .win-file{grid-column:1;justify-self:start;padding-left:16px;font:italic 400 15px/1 var(--serif);color:var(--t-ink2)}
-.win-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:clamp(380px,40vw,500px);transition:grid-template-columns .42s var(--ease-inout)}
-.win-body.reading{grid-template-columns:minmax(0,0fr) minmax(0,1fr)}
+.win-body{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:clamp(380px,40vw,500px)}
+.win-pane[hidden]{display:none}
+/* Without JavaScript there is nothing to switch, so show the finished page. */
+:root:not(.js) :is(.win-src,.win-switch){display:none}:root:not(.js) .win-page{display:flex}
 .win-pane{position:relative;min-width:0;overflow:hidden;display:flex;flex-direction:column}
-.win-src{box-shadow:1px 0 0 var(--t-line)}
 .win-label{display:block;flex:none;padding:18px 32px 6px;font:600 12.5px/1 var(--app);color:var(--t-ink2);white-space:nowrap}
-.win-src textarea{flex:1;width:100%;min-width:260px;margin:0;padding:10px 32px 32px;border:0;outline:0;resize:none;background:transparent;color:var(--t-ink2);
+.win-src textarea{flex:1;width:100%;margin:0;padding:10px 32px 32px;border:0;outline:0;resize:none;background:transparent;color:var(--t-ink2);
   font:400 14.5px/1.9 var(--mono);caret-color:var(--t-accent);tab-size:2}
 .win-src textarea::selection{background:color-mix(in srgb,var(--t-accent) 22%,transparent)}
 .win-src:focus-within .win-label{color:var(--t-ink)}
-.win-out{flex:1;overflow:auto;padding:6px 40px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em;transition:padding .42s var(--ease-inout)}
-.win-body.reading .win-out{margin:0 auto;padding-top:28px}
+.win-out{flex:1;overflow:auto;padding:6px 40px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em;margin:0 auto}
 .win-out>*:first-child{margin-top:0}
 .win-out h1{margin:.2em 0 .4em;font:800 max(2.5em,44px)/1 var(--ui);letter-spacing:-.04em;font-variation-settings:"opsz" 48}
 .win-out h2{margin:1.1em 0 .35em;font:500 1.4em/1.15 var(--serif);letter-spacing:-.012em}
@@ -421,10 +421,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .win-bar{grid-template-columns:auto 1fr;padding:0 12px}
   .win-file,.win-words{display:none}
   .win-switch{grid-column:1/-1;justify-self:center}
-  .win-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1.2fr);height:620px;transition:grid-template-rows .42s var(--ease-inout)}
-  .win-body.reading{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,0fr) minmax(0,1fr)}
-  .win-src{box-shadow:0 1px 0 var(--t-line)}
-  .win-src textarea{min-width:0;padding:8px 20px 20px;font-size:13.5px}
+  .win-src textarea{padding:8px 20px 20px;font-size:13.5px}
   .win-label{padding:16px 20px 6px}
   .win-out{padding:6px 22px 28px;font-size:16.5px}
   .verbs li{grid-template-columns:minmax(0,1fr) auto;row-gap:10px}

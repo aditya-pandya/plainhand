@@ -55,7 +55,7 @@
   }
 
   /* ---------- 01: live demo ---------- */
-  var demo = $('demo'), src = $('demoSrc'), out = $('demoOut'), body = $('demoBody');
+  var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
@@ -127,12 +127,15 @@
     src.addEventListener('input', function () { render(true); });
     ['pointerdown', 'keydown', 'focusin'].forEach(function (t) { demo.addEventListener(t, function () { stopTyping(true); }); });
     onView(demo, function () { demo.classList.add('in'); if (!handedOver) startTimer = setTimeout(typeSample, reduce.matches ? 0 : 650); }, { threshold: 0.35 });
+    var srcTop = 0;
     var setView = function (reading) {
-      body.classList.toggle('reading', reading);
+      if (reading === !$('demoPage').hidden) return;
+      if (reading) srcTop = src.scrollTop;
+      $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;
+      if (!reading) src.scrollTop = srcTop;
       btnEdit.parentElement.classList.toggle('reading', reading);
       btnEdit.classList.toggle('on', !reading); btnRead.classList.toggle('on', reading);
       btnEdit.setAttribute('aria-pressed', String(!reading)); btnRead.setAttribute('aria-pressed', String(reading));
-      src.tabIndex = reading ? -1 : 0;
     };
     btnEdit.addEventListener('click', function () { setView(false); });
     btnRead.addEventListener('click', function () { setView(true); });
