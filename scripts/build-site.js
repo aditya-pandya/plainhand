@@ -11,6 +11,7 @@ const appFiles = [
   'app.js',
   'editor-commands.js',
   'browser-files.js',
+  'markdown-speed.js',
   'drafts.js',
   'source-preservation.js',
   'reading-edit.js',

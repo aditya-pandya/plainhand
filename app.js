@@ -888,8 +888,9 @@ function findSourceOnlyMarkdown(markdown) {
             if (hasInlineDestination || hasContinuation) found.references += 1;
         }
     });
-    if (typeof marked !== 'undefined' && typeof marked.lexer === 'function') {
-        const markdownBody = frontMatterEnd >= 0 ? lines.slice(frontMatterEnd + 1).join('\n') : source;
+    const markdownBody = frontMatterEnd >= 0 ? lines.slice(frontMatterEnd + 1).join('\n') : source;
+    // HTML always starts this way. Without it there is none to count, and this runs on every key.
+    if (/<[a-z/!?]/i.test(markdownBody) && typeof marked !== 'undefined' && typeof marked.lexer === 'function') {
         const countHtmlTokens = (value) => {
             if (Array.isArray(value)) {
                 value.forEach(countHtmlTokens);
