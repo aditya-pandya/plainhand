@@ -21,6 +21,13 @@ const SourcePreservation = (() => {
         return offset;
     }
 
+    // The lexer leaves out the space after an empty checkbox that ends a list, without which it isn't a checkbox.
+    function keepCheckboxSpace(block, gap) {
+        if (!block || !/\[[ xX]\]$/.test(block.raw) || !/^[ \t]/.test(gap)) return gap;
+        block.raw += gap[0];
+        return gap.slice(1);
+    }
+
     function split(source) {
         const blocks = [];
         let offset = 0;
@@ -36,17 +43,12 @@ const SourcePreservation = (() => {
                 continue;
             }
             const tail = original.match(/(?:\n[ \t]*)+$/)?.[0] || '';
+            gap = keepCheckboxSpace(blocks[blocks.length - 1], gap);
             blocks.push({ raw: original.slice(0, original.length - tail.length), gap });
             gap = tail;
         }
         if (!/^\s*$/.test(source.slice(offset))) return null;
-        let trailing = gap + source.slice(offset);
-        // It also leaves out the space after an empty checkbox, without which it isn't a checkbox.
-        const last = blocks[blocks.length - 1];
-        if (last && /\[[ xX]\]$/.test(last.raw) && /^[ \t]/.test(trailing)) {
-            last.raw += trailing[0];
-            trailing = trailing.slice(1);
-        }
+        const trailing = keepCheckboxSpace(blocks[blocks.length - 1], gap + source.slice(offset));
         return { blocks, trailing };
     }
 

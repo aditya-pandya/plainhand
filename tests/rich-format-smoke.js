@@ -115,6 +115,9 @@ const CASES = [
   ['a file that ends in an empty task', '- keep\n- [x] ', ['li', 4, 4], ['=s'], '- keeps\n- [x] '],
   ['heading on an indented line', '**one\n  ~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
   ['a label deleted before a paragraph', '- [x] done\n\nnext', ['li', 1, 5], ['Backspace', '=new'], '- [x] new\n\nnext'],
+  ['an empty finished task before a paragraph', '- [x] \n\nnext', ['p', 4, 4], ['=s'], '- [x] \n\nnexts'],
+  ['an empty task between two lists', '- [x] done\n- [ ] \n\n1. first\n\nnext', ['#richEditor > p', 4, 4], ['=s'], '- [x] done\n- [ ] \n\n1. first\n\nnexts'],
+  ['an empty task in a quote', '> - [x] \n\nnext', ['#richEditor > p', 4, 4], ['=s'], '> - [x] \n\nnexts'],
   ['a picture is not lost in a code block', '```\nriver\n```\n\ntulip ![alfa](p.png)', ['pre', 3, 'p', 5], ['Backspace'], '```\nriver\n```\n\ntulip ![alfa](p.png)', { refused: true }],
 ];
 
