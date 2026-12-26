@@ -2654,7 +2654,7 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
     try {
         if (!saveAs && doc && state.currentFileKind === 'markdown' && !state.recoveredDocument) {
             let result = await browserFiles.save({ document: doc, content, expectedContent: state.lastDiskContent });
-            // Asks again if the file changes once more before it is written.
+            // Overwriting is agreed for the text found on disk. If that changes too, this asks again.
             while (result?.conflict) {
                 if (stale()) return true;
                 state.fileConflict = result.missing ? 'moved' : true;
@@ -2675,7 +2675,7 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
                     announce('File not saved');
                     return true;
                 }
-                result = await browserFiles.save({ document: doc, content: state.markdown, expectedContent: state.lastDiskContent, force: true });
+                result = await browserFiles.save({ document: doc, content: state.markdown, expectedContent: result.diskContent });
             }
             if (result?.canceled) return true;
             if (result && !result.unavailable && !result.requiresSaveAs) {
@@ -2733,7 +2733,8 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             const options = { filePath, content, expectedContent: state.lastDiskContent };
             let savedContent = content;
             let result = await window.desktopBridge.writeFile(options);
-            if (result?.conflict && !result.requiresSaveAs) {
+            // Overwriting is agreed for the text found on disk. If that changes too, this asks again.
+            while (result?.conflict && !result.requiresSaveAs) {
                 if (state.documentRevision !== documentRevision) return;
                 state.fileConflict = true;
                 renderDocName();
@@ -2744,7 +2745,8 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
                     return;
                 }
                 savedContent = state.markdown;
-                result = await window.desktopBridge.writeFile({ ...options, content: savedContent, force: true });
+                const agreed = typeof result.diskContent === 'string' ? { expectedContent: result.diskContent } : { force: true };
+                result = await window.desktopBridge.writeFile({ ...options, content: savedContent, ...agreed });
             }
             if (result?.requiresSaveAs) {
                 // The path is a link that leads to another file now.

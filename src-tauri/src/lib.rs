@@ -109,30 +109,35 @@ fn still_leads_to(path: &Path, target: &Path) -> Result<Option<bool>, String> {
     }
 }
 
-/// Saves to the file that was opened: "saved", "conflict" when it changed, or "moved" when the path
-/// now leads to a different file.
+/// Saves to the file that was opened: "saved", "conflict" with the text on disk when it changed, or
+/// "moved" when the path now leads to a different file.
 fn save_opened_document(
     state: &DesktopBridgeState,
     path: &Path,
     content: &str,
     expected: Option<&str>,
     force: bool,
-) -> Result<&'static str, String> {
+) -> Result<(&'static str, Option<String>), String> {
     let target = state.opened_documents.lock().unwrap().get(path).cloned();
     let Some(target) = target.filter(|target| has_extension(target, &["md", "markdown"])) else {
         return Err("The file must be opened or saved in Plainhand first".into());
     };
     let Some(missing) = still_leads_to(path, &target)? else {
-        return Ok("moved");
+        return Ok(("moved", None));
     };
     if !force {
         let expected = expected.ok_or_else(|| "Expected file content must be text".to_string())?;
-        if missing || content_conflicts(&target, expected)? {
-            return Ok("conflict");
+        let on_disk = if missing {
+            None
+        } else {
+            read_on_disk(&target)?
+        };
+        if on_disk.as_deref() != Some(expected) {
+            return Ok(("conflict", on_disk));
         }
     }
     fs::write(&target, content).map_err(|error| error.to_string())?;
-    Ok("saved")
+    Ok(("saved", None))
 }
 
 fn resolve_relative_path(
@@ -179,10 +184,11 @@ fn image_mime_type(path: &Path, data: &[u8]) -> Result<&'static str, String> {
     Ok(mime)
 }
 
-fn content_conflicts(path: &Path, expected: &str) -> Result<bool, String> {
+/// None when the file is gone.
+fn read_on_disk(path: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(path) {
-        Ok(on_disk) => Ok(on_disk != expected),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Ok(on_disk) => Ok(Some(on_disk)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -323,7 +329,7 @@ fn write_document(
     content: String,
     expected_content: Option<String>,
     force: bool,
-) -> Result<&'static str, String> {
+) -> Result<(&'static str, Option<String>), String> {
     save_opened_document(
         &state,
         Path::new(&file_path),
@@ -765,10 +771,9 @@ mod tests {
         let folder = test_folder();
         let file = folder.join("note.md");
         fs::write(&file, "original").unwrap();
-        assert!(!content_conflicts(&file, "original").unwrap());
-        assert!(content_conflicts(&file, "stale").unwrap());
+        assert_eq!(read_on_disk(&file).unwrap().as_deref(), Some("original"));
         fs::remove_file(&file).unwrap();
-        assert!(content_conflicts(&file, "original").unwrap());
+        assert_eq!(read_on_disk(&file).unwrap(), None);
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -793,19 +798,22 @@ mod tests {
 
         symlink(&note, &link).unwrap();
         assert_eq!(open(&link).content, "note");
-        assert_eq!(save(false).unwrap(), "saved");
+        assert_eq!(save(false).unwrap().0, "saved");
         assert_eq!(fs::read_to_string(&note).unwrap(), "edited");
         assert!(fs::symlink_metadata(&link)
             .unwrap()
             .file_type()
             .is_symlink());
-        assert_eq!(save(false).unwrap(), "conflict");
+        assert_eq!(
+            save(false).unwrap(),
+            ("conflict", Some("edited".to_string()))
+        );
 
         // Pointed at another file, or at nothing: never written, even when asked to overwrite.
         for target in [&other, &folder.join("gone.md")] {
             fs::remove_file(&link).unwrap();
             symlink(target, &link).unwrap();
-            assert_eq!(save(true).unwrap(), "moved");
+            assert_eq!(save(true).unwrap().0, "moved");
         }
         assert_eq!(fs::read_to_string(&other).unwrap(), "other");
         assert!(!folder.join("gone.md").exists());
@@ -820,8 +828,8 @@ mod tests {
         open(&other);
         fs::remove_file(&other).unwrap();
         let again = |force| save_opened_document(&state, &other, "back", Some("other"), force);
-        assert_eq!(again(false).unwrap(), "conflict");
-        assert_eq!(again(true).unwrap(), "saved");
+        assert_eq!(again(false).unwrap(), ("conflict", None));
+        assert_eq!(again(true).unwrap().0, "saved");
 
         fs::create_dir(folder.join("folder.md")).unwrap();
         assert!(read_supported_file(&folder.join("folder.md")).is_none());

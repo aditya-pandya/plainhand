@@ -39,7 +39,7 @@ class DocumentFiles {
     return { target: opened, missing: true, moved: !samePlace };
   }
 
-  /** Saves, or says why not: `conflict` when the file changed, `requiresSaveAs` when the path now leads elsewhere. */
+  /** Saves, or says why not: `conflict` with `diskContent` when the file changed, `requiresSaveAs` when the path now leads elsewhere. */
   async write(filePath, content, { expectedContent, force = false } = {}) {
     if (typeof filePath !== 'string' || !this.isWritable(filePath)) throw new Error('The file must be opened or saved in Plainhand first');
     if (typeof content !== 'string') throw new TypeError('File content must be text');
@@ -47,7 +47,9 @@ class DocumentFiles {
     if (moved) return { conflict: true, requiresSaveAs: true };
     if (force !== true) {
       if (typeof expectedContent !== 'string') throw new TypeError('Expected file content must be text');
-      if (missing || await fs.promises.readFile(target, 'utf8') !== expectedContent) return { conflict: true };
+      if (missing) return { conflict: true };
+      const diskContent = await fs.promises.readFile(target, 'utf8');
+      if (diskContent !== expectedContent) return { conflict: true, diskContent };
     }
     await fs.promises.writeFile(target, content, 'utf8');
     return { canceled: false };

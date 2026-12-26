@@ -80,7 +80,7 @@
         const ext = extension(name);
         return candidate(handle, name, content, ext === 'md' || ext === 'markdown' ? 'markdown' : ext === 'txt' ? 'text' : 'html');
       },
-      async save({ document, content, expectedContent = document?.expectedContent, force = false } = {}) {
+      async save({ document, content, expectedContent = document?.expectedContent } = {}) {
         if (!document?.handle || !document.browserFile) return { unavailable: true };
         if (document.kind !== 'markdown' || !['md', 'markdown'].includes(extension(document.filePath))) return { unsupported: true, requiresSaveAs: true };
         await readablePermission(document.handle);
@@ -91,11 +91,8 @@
             if (error?.name === 'NotFoundError' || error?.code === 'ENOENT') return { conflict: true, missing: true, requiresSaveAs: true };
             throw error;
           }
-          // Overwriting was agreed for the file as it is now, not for a later change.
-          if (force && agreed === null) agreed = current;
-          return current !== (force ? agreed : expectedContent) ? { conflict: true } : null;
+          return current !== expectedContent ? { conflict: true, diskContent: current } : null;
         };
-        let agreed = null;
         const found = await problem();
         if (found) return found;
         await createWritable(document.handle);

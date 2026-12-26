@@ -266,14 +266,16 @@
     // Takes one piece of text out of a tag around it. The rest of the tag stays, before and after.
     function liftOut(text, tag) {
         const part = document.createRange();
+        let depth = 0; // how many links and other styles the cut goes through
+        for (let node = text.parentElement; node !== tag; node = node.parentElement) depth += 1;
         const move = (side) => {
             const rest = tag.cloneNode(false);
             rest.append(part.extractContents());
-            // Cutting through a link or another style leaves an empty copy of it at the cut.
+            // Each of those leaves a copy of itself at the cut, which can be empty.
             const edge = side === 'before' ? 'lastChild' : 'firstChild';
             let cut = rest;
-            while (cut[edge]) cut = cut[edge];
-            while (cut !== rest && !cut.textContent && !cut.firstChild && !/^(IMG|BR)$/.test(cut.nodeName)) {
+            for (let n = 0; n < depth; n += 1) cut = cut[edge];
+            while (cut !== rest && !cut.firstChild) {
                 const parent = cut.parentNode;
                 cut.remove();
                 cut = parent;

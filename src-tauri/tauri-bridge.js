@@ -60,9 +60,9 @@
       return { canceled: false, filePath };
     },
     writeFile: async ({ filePath, content, expectedContent, force = false }) => {
-      const outcome = await tauri().core.invoke('write_document', { filePath, content, expectedContent, force });
+      const [outcome, diskContent] = await tauri().core.invoke('write_document', { filePath, content, expectedContent, force });
       if (outcome === 'moved') return { conflict: true, requiresSaveAs: true };
-      return outcome === 'conflict' ? { conflict: true } : { canceled: false, filePath };
+      return outcome === 'conflict' ? { conflict: true, diskContent } : { canceled: false, filePath };
     },
     openRelativeFile: async ({ baseFilePath, href }) => {
       const file = await tauri().core.invoke('open_relative_file', { baseFilePath, href });

@@ -114,6 +114,7 @@ const CASES = [
   ['italic turned off inside bold', '***word*** b', ['strong', 4, 4], ['@italic', '=x'], '***word*x** b'],
   ['strikethrough taken off two paragraphs', '~~one *two*~~\n\n~~three~~', ['p', 0, 'p:last-child', 5], ['+strike'], 'one *two*\n\nthree'],
   ['bold taken off two lines keeps the line break', '**one  \n[two](go.md)**', ['strong', 0, 'strong a', 3], ['@bold'], 'one  \n[two](go.md)'],
+  ['strikethrough taken off beside an empty link keeps it', '~~a[](go.md)**b**~~', ['strong', 0, 1], ['+strike'], '~~a[](go.md)~~**b**'],
   ['bold in a heading keeps the link', '## See [the plan](plan.md "Plan") now', ['a', 0, 3], ['@bold'], '## See [**the** plan](plan.md "Plan") now'],
   ['a line break after struck text', 'a ~~gone~~ b', ['s', 4, 4], ['Shift+Enter', '=x'], 'a ~~gone~~  \nx b'],
   ['the only label deleted', '- [x] done', ['li', 1, 5], ['Backspace', '=new'], '- [x] new'],

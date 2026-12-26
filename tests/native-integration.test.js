@@ -134,7 +134,8 @@ test('saving goes only to the file that was opened, even when its name is a link
     fs.symlinkSync(at('note.md'), link);
     assert.equal(await open('link.md'), 'note');
     assert.deepEqual(await save(), { canceled: false }); assert.equal(read('note.md'), 'edited'); assert.ok(fs.lstatSync(link).isSymbolicLink());
-    assert.deepEqual(await save(), { conflict: true });
+    assert.deepEqual(await save(), { conflict: true, diskContent: 'edited' });
+    assert.deepEqual(await save({ expectedContent: 'edited' }), { canceled: false });
     // Pointed at another file, or at nothing: never written, even when asked to overwrite.
     for (const name of ['other.md', 'gone.md']) {
       fs.unlinkSync(link); fs.symlinkSync(at(name), link);
