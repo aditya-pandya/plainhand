@@ -961,7 +961,10 @@ const paneHistory = (() => {
         });
     }, true);
     document.addEventListener('input', (event) => {
-        if (!isHistory(event)) return;
+        if (!isHistory(event)) {
+            if (!undoing) panes.forEach(settle); // so nothing is still waiting when undo comes
+            return;
+        }
         undoing = true;
         if (!finish()) return; // Safari can undo in both panes at once
         event.stopImmediatePropagation();
