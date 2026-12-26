@@ -340,7 +340,8 @@
         const finish = () => {
             if (first) {
                 const line = document.createRange();
-                line.setStartBefore(first);
+                if (first.nodeType === Node.TEXT_NODE) line.setStart(first, first.data.search(/\S/));
+                else line.setStartBefore(first);
                 line.setEndAfter(last);
                 lines.push(line);
             }
@@ -348,6 +349,7 @@
         };
         const walk = (parent) => parent.childNodes.forEach((node) => {
             if (isBlock(node) || node.nodeName === 'BR') finish();
+            else if (node.nodeType === Node.TEXT_NODE && !first && !/\S/.test(node.data)) return;
             else if (node.nodeType === Node.TEXT_NODE || node.nodeName === 'IMG') {
                 first ??= node;
                 last = node;

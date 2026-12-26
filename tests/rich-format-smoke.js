@@ -111,6 +111,9 @@ const CASES = [
   ['Shift and Enter in code', '```\nab\n```', ['pre', 1, 1], ['Shift+Enter', '=X'], '```\na\nXb\n```'],
   ['heading on the second line inside bold', '**one\n~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
   ['a line break after struck text', 'a ~~gone~~ b', ['del', 4, 4], ['Shift+Enter', '=x'], 'a ~~gone~~  \nx b'],
+  ['the only label deleted', '- [x] done', ['li', 1, 5], ['Backspace', '=new'], '- [x] new'],
+  ['a file that ends in an empty task', '- keep\n- [x] ', ['li', 4, 4], ['=s'], '- keeps\n- [x] '],
+  ['heading on an indented line', '**one\n  ~~two~~**', ['del', 1, 1], ['#h2'], '**one**\n\n## **~~two~~**'],
   ['a label deleted before a paragraph', '- [x] done\n\nnext', ['li', 1, 5], ['Backspace', '=new'], '- [x] new\n\nnext'],
   ['a picture is not lost in a code block', '```\nriver\n```\n\ntulip ![alfa](p.png)', ['pre', 3, 'p', 5], ['Backspace'], '```\nriver\n```\n\ntulip ![alfa](p.png)', { refused: true }],
 ];

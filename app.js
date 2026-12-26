@@ -1194,7 +1194,7 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false, his
     cancelUndoOnEdit();
     clearReplacementUndo();
     editorCarets.markdown = null; // the source text is rewritten below; its remembered offsets are stale
-    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table')) {
+    if (!keepEmpty && !elements.richEditor.innerText.trim() && !elements.richEditor.querySelector('img, hr, pre, table, input[data-saved-task]')) {
         elements.richEditor.innerHTML = '';
     }
     const previousMarkdown = state.markdown;

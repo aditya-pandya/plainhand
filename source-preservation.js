@@ -27,7 +27,8 @@ const SourcePreservation = (() => {
         let gap = '';
         for (const token of marked.lexer(source)) {
             const start = offset;
-            offset = endOf(token.raw, source, start);
+            // The lexer turns a single space at the end of the source into a line break.
+            offset = endOf(token.raw, source, start) ?? endOf(token.raw.replace(/\n$/, ''), source, start);
             if (offset === null) return null;
             const original = source.slice(start, offset);
             if (token.type === 'space' || (token.type === 'html' && !original.replace(/<!--[\s\S]*?-->/g, '').trim())) {
@@ -39,7 +40,14 @@ const SourcePreservation = (() => {
             gap = tail;
         }
         if (!/^\s*$/.test(source.slice(offset))) return null;
-        return { blocks, trailing: gap + source.slice(offset) };
+        let trailing = gap + source.slice(offset);
+        // It also leaves out the space after an empty checkbox, without which it isn't a checkbox.
+        const last = blocks[blocks.length - 1];
+        if (last && /\[[ xX]\]$/.test(last.raw) && /^[ \t]/.test(trailing)) {
+            last.raw += trailing[0];
+            trailing = trailing.slice(1);
+        }
+        return { blocks, trailing };
     }
 
     function editorBlocks(root, convert, previous = [], verified = null) {
