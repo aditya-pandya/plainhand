@@ -85,8 +85,7 @@
         return inEditor(lastRange?.startContainer) && inEditor(lastRange?.endContainer) ? lastRange.cloneRange() : null;
     }
 
-    function context() {
-        const range = currentRange();
+    function context(range = currentRange()) {
         if (!range) return null;
         const start = boundaryNode(range.startContainer, range.startOffset, false);
         const end = range.collapsed ? start : boundaryNode(range.endContainer, range.endOffset, true);
@@ -146,10 +145,11 @@
     }
 
     // Why a tool can't be used at the caret, or '' when it can.
-    function unavailable(id, ctx) {
+    function unavailable(id, selected) {
         const kind = /^h[1-6]$/.test(id) ? 'heading' : id;
         if (id === 'taskList' && state.preferences.flavor !== 'GFM') return 'Task lists need the GFM setting for Markdown';
-        if (!ctx) return '';
+        if (!selected) return '';
+        const ctx = scopeOf(id, selected);
         if (ctx.cell && IN_TABLE.has(kind)) return 'Not available inside a table';
         if (ctx.spansCode) return 'Select text without the code block';
         if (ctx.pre && IN_CODE.has(kind)) return 'Not available inside a code block';
@@ -191,6 +191,21 @@
     // A place in the text, counted in visible characters: spaces and line breaks can change when
     // blocks are rebuilt. `next` means in front of the next character, not behind the last one, so
     // the start of a line stays apart from the end of the line above.
+    // The text in a range, with one mark for each image so a picture counts as content.
+    function textIn(range) {
+        const root = range.commonAncestorContainer;
+        if (root.nodeType === Node.TEXT_NODE) return range.toString();
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        let text = '';
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.nodeName !== 'IMG' && node.nodeType !== Node.TEXT_NODE) continue;
+            if (!range.intersectsNode(node)) continue;
+            text += node.nodeName === 'IMG' ? '\uFFFC' : node.data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined);
+        }
+        return text;
+    }
+
     function textPlace(node, offset, { start = false } = {}) {
         const block = blockOf(node);
         const between = (from, setEnd) => {
@@ -198,7 +213,7 @@
             range.selectNodeContents(from);
             if (setEnd) range.setEnd(node, offset);
             else range.setStart(node, offset);
-            return range.toString();
+            return textIn(range);
         };
         const lead = between(block, true);
         const rest = between(block, false);
@@ -208,10 +223,18 @@
     }
 
     function findPlace({ count, next, gap }) {
-        const walker = document.createTreeWalker(editor(), NodeFilter.SHOW_TEXT);
+        const walker = document.createTreeWalker(editor(), NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        const nextText = () => { while (walker.nextNode()) if (walker.currentNode.nodeType === Node.TEXT_NODE) return walker.currentNode; return null; };
         let left = count;
         while (walker.nextNode()) {
             const node = walker.currentNode;
+            if (node.nodeName === 'IMG') {
+                const index = Array.from(node.parentNode.childNodes).indexOf(node);
+                if (next && !left) return [node.parentNode, index];
+                left -= 1;
+                if (!next && !left) return [node.parentNode, index + 1];
+            }
+            if (node.nodeType !== Node.TEXT_NODE) continue;
             for (let index = 0; index < node.length; index += 1) {
                 if (/\s/.test(node.data[index])) continue;
                 if (next && !left) return [node, index];
@@ -219,7 +242,7 @@
                 if (next || left) continue;
                 let end = index + 1;
                 while (gap > 0 && end < node.length && /\s/.test(node.data[end])) { end += 1; gap -= 1; }
-                const follow = gap > 0 && end === node.length ? walker.nextNode() : null;
+                const follow = gap > 0 && end === node.length ? nextText() : null;
                 if (follow && blockOf(follow) === blockOf(node) && /^\s/.test(follow.data)) return [follow, Math.min(gap, follow.data.match(/^\s*/)[0].length)];
                 return [node, end];
             }
@@ -316,7 +339,7 @@
         [editor(), ...blocks].forEach((block) => {
             for (let node = block.firstChild; node; node = node.nextSibling) {
                 if (isBlock(node) || !hasContent(node)) continue;
-                const line = lineRange(node, node);
+                const line = lineRange(node, node, (other) => isBlock(other) || other.nodeName === 'BR');
                 node = line.endContainer.childNodes[line.endOffset - 1];
                 if (range.compareBoundaryPoints(Range.END_TO_START, line) >= 0 || range.compareBoundaryPoints(Range.START_TO_END, line) <= 0) continue;
                 const part = line.cloneRange();
@@ -326,6 +349,24 @@
             }
         });
         return lines.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+    }
+
+    // What a tool acts on. A selection that only touches the end of the line above, or the start of
+    // the one below, leaves that line alone.
+    function scopeOf(id, ctx) {
+        if (ctx.range.collapsed || !/List$|^blockquote$|^fencedCode$/.test(id)) return ctx;
+        if (ctx.scope) return ctx.scope;
+        ctx.scope = ctx;
+        const lines = selectedLines(ctx.range);
+        if (!lines.length) return ctx;
+        const range = ctx.range.cloneRange();
+        const last = lines[lines.length - 1];
+        const early = range.compareBoundaryPoints(Range.START_TO_START, lines[0]) < 0;
+        const late = range.compareBoundaryPoints(Range.END_TO_END, last) > 0;
+        if (early) range.setStart(lines[0].startContainer, lines[0].startOffset);
+        if (late) range.setEnd(last.endContainer, last.endOffset);
+        if (early || late) ctx.scope = context(range);
+        return ctx.scope;
     }
 
     // Browsers join the selected paragraphs when they change style, so change one line at a time.
@@ -355,7 +396,7 @@
             // Text in a list is a paragraph already, unless it is a heading.
             if (line.item && id === 'paragraph' && !closest(line.start, HEADING)) return;
             if (line.item && id !== 'paragraph') {
-                const place = textPlace(line.range.startContainer, line.range.startOffset, { start: true });
+                const place = textPlace(line.range.startContainer, line.range.startOffset);
                 leaveLists();
                 const at = findPlace(place);
                 if (at) window.getSelection().collapse(...at);
@@ -433,6 +474,15 @@
         keepSelection(() => {
             // Highlighting makes the code a block of its own, which the commands would then keep.
             pre.querySelectorAll('code').forEach((code) => code.removeAttribute('class'));
+            // Empty lines at the end would stay behind as a code block of their own.
+            const end = findPlace({ ...textPlace(pre, pre.childNodes.length), next: false, gap: 0 });
+            if (/\S/.test(pre.textContent) && /\n\s*\n\s*$/.test(pre.textContent) && end) {
+                const rest = document.createRange();
+                rest.selectNodeContents(pre);
+                rest.setStart(...end);
+                selectRange(rest);
+                exec('delete');
+            }
             select(pre);
             exec('removeFormat');
             exec('formatBlock', 'p');
@@ -463,9 +513,9 @@
     }
 
     // The text and tags on the same line as these two nodes.
-    function lineRange(first, last) {
-        while (first.previousSibling && !isBlock(first.previousSibling)) first = first.previousSibling;
-        while (last.nextSibling && !isBlock(last.nextSibling)) last = last.nextSibling;
+    function lineRange(first, last, isEdge = isBlock) {
+        while (first.previousSibling && !isEdge(first.previousSibling)) first = first.previousSibling;
+        while (last.nextSibling && !isEdge(last.nextSibling)) last = last.nextSibling;
         const range = document.createRange();
         range.setStartBefore(first);
         range.setEndAfter(last);
@@ -597,7 +647,7 @@
             exec('insertHTML', box);
             return;
         }
-        const empty = !/\S/.test(start.textContent) && !start.querySelector('img');
+        const empty = !/\S/.test(textIn(lineRange(start, start)));
         // With no text to replace, the formatting carried over from the line above would stay.
         if (empty) exec('insertText', '\u00a0');
         const range = lineRange(first() || line.firstChild, first() || line.lastChild);
@@ -635,20 +685,9 @@
         else keepSelection(change);
     }
 
-    // A selection that only touches the end of the line above, or the start of the one below, leaves that line alone.
-    function trimToLines(ctx) {
-        const lines = ctx.range.collapsed ? [] : selectedLines(ctx.range);
-        if (!lines.length) return ctx;
-        const range = ctx.range.cloneRange();
-        const last = lines[lines.length - 1];
-        if (range.compareBoundaryPoints(Range.START_TO_START, lines[0]) < 0) range.setStart(lines[0].startContainer, lines[0].startOffset);
-        if (range.compareBoundaryPoints(Range.END_TO_END, last) > 0) range.setEnd(last.endContainer, last.endOffset);
-        selectRange(range);
-        return context() || ctx;
-    }
-
-    function apply(id, touched, exact) {
-        const ctx = /List$|^blockquote$|^fencedCode$/.test(id) ? trimToLines(touched) : touched;
+    function apply(id, selected, exact) {
+        const ctx = scopeOf(id, selected);
+        if (ctx !== selected) selectRange(ctx.range);
         if (id === 'taskList') toggleTaskList(ctx);
         else if (/^h[1-6]$/.test(id)) setStyle(!exact && currentStyle(ctx) === id ? 'paragraph' : id, ctx);
         else if (id === 'paragraph') setStyle(id, ctx);
@@ -687,18 +726,7 @@
             openLinkDialog(ctx.range, ctx.link);
             return true;
         }
-        let done = false;
-        running = true;
-        try {
-            done = apply(id, ctx, exact);
-        } finally {
-            running = false;
-        }
-        // The new block may still be empty. Keep it, so typing goes into the style that was picked.
-        syncFromRich({ keepEmpty: true });
-        enableRichTasks();
-        renderFormatState();
-        return done;
+        return edit(() => apply(id, ctx, exact));
     }
 
     // ---------- keys inside blocks ----------
@@ -708,15 +736,18 @@
     }
 
     function edit(change) {
+        let result;
         running = true;
         try {
-            change();
+            result = change();
         } finally {
             running = false;
         }
+        // The new block may still be empty. Keep it, so typing goes into the style that was picked.
         syncFromRich({ keepEmpty: true });
         enableRichTasks();
         renderFormatState();
+        return result;
     }
 
     function onEnter(event, ctx) {

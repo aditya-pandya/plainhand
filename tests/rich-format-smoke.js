@@ -12,10 +12,12 @@ const cdp = (win, method, params) => win.webContents.debugger.sendCommand(method
 const settle = (win) => js(win, 'new Promise((resolve) => setTimeout(resolve, 30))');
 
 async function press(win, key) {
-  const code = { Enter: 13, Escape: 27, ArrowDown: 40, Tab: 9 }[key];
+  const modifiers = key.startsWith('Shift+') ? 8 : 0;
+  key = key.replace('Shift+', '');
+  const code = { Enter: 13, Escape: 27, ArrowDown: 40, Tab: 9, Backspace: 8 }[key];
   const text = key === 'Enter' ? '\r' : undefined;
-  await cdp(win, 'Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code, text });
-  await cdp(win, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+  await cdp(win, 'Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, modifiers, windowsVirtualKeyCode: code, text });
+  await cdp(win, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, modifiers, windowsVirtualKeyCode: code });
 }
 
 async function click(win, selector) {
@@ -97,6 +99,14 @@ const CASES = [
   ['a divider keeps the selected text', 'one two', ['p', 0, 3], ['+rule'], 'one\n\n---\n\ntwo'],
   ['code leaves the space out', 'one two', ['p', 0, 4], ['@code'], '`one` two'],
   ['code block from a heading', '# one', ['h1', 1, 1], ['+fencedCode'], '```\none\n```'],
+  ['heading on two lines of one paragraph', 'one\ntwo', ['p', 0, 3], ['#h2'], '## one\n\ntwo'],
+  ['quote leaves a touched list', 'one\n\n- two', ['p', 0, 'li', 0], ['@quote'], '> one\n\n- two'],
+  ['a finished task keeps its box without a label', '- [x] done\n- [ ] next', ['li', 1, 5], ['Backspace'], '- [x] \n- [ ] next'],
+  ['a list keeps its marker beside another', '- one\n\nX\n\n- two', ['p', 0, 1], ['Backspace', '=Y'], '- one\n\nY\n\n- two'],
+  ['a line break in code keeps the words apart', 'One `ab` two', ['code', 1, 1], ['Shift+Enter'], 'One `a`  \n`b` two'],
+  ['heading over a picture', 'one\n\n![cat](cat.png) tail\n\nlast', ['p', 0, 'p:nth-child(2)', 5], ['#h2'], '## one\n\n## ![cat](cat.png) tail\n\nlast'],
+  ['heading above a nested list', '- a\n- hotel\n    - jolly', ['li:nth-child(2)', 5, 5], ['#h2'], '- a\n\n## hotel\n\n- jolly'],
+  ['code with empty last lines becomes text', '```\none\n\n\n```\n\nz', ['pre', 1, 1], ['#paragraph'], 'one\n\nz'],
 ];
 
 async function main() {

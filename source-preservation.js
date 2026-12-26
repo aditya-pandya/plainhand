@@ -197,18 +197,34 @@ const SourcePreservation = (() => {
     };
 
     // Two lists in a row would read as one. Markdown keeps them apart when their markers differ.
+    // The marker changes on the list that was edited. An untouched one keeps its own in `written`
+    // and gets it back once the lists are apart again.
     function separateLists(blocks, render) {
-        for (let index = 1; index < blocks.length; index++) {
-            const block = blocks[index];
-            if (!listTag(block) || listTag(block) !== listTag(blocks[index - 1])) continue;
-            const above = listItems(blocks[index - 1].raw);
+        const markOf = item => item.delimiter || item.marker;
+        const isSame = (above, below) => {
+            if (!above || !below || !listTag(above) || listTag(above) !== listTag(below)) return false;
+            const [first, second] = [listItems(above.raw), listItems(below.raw)];
+            return Boolean(first && second) && markOf(first[first.length - 1]) === markOf(second[0]);
+        };
+        const isUntouched = block => block.old?.canonical === block.canonical;
+        const change = block => {
             const items = listItems(block.raw);
-            if (!above || !items) continue;
-            const markOf = item => item.delimiter || item.marker;
-            if (markOf(above[above.length - 1]) !== markOf(items[0])) continue;
             const other = { '.': ')', ')': '.', '-': '*', '*': '-', '+': '-' }[markOf(items[0])];
             const raw = items.map(item => item.indent + (item.number || '') + other + item.text + item.tail).join('');
-            if (render(raw) === block.canonical) block.raw = raw;
+            if (render(raw) !== block.canonical) return false;
+            block.written = block.raw;
+            block.raw = raw;
+            return true;
+        };
+        for (let index = 1; index < blocks.length; index++) {
+            const [before, above, block] = [blocks[index - 2], blocks[index - 1], blocks[index]];
+            if (!isSame(above, block)) continue;
+            const raw = above.raw;
+            if (isUntouched(block) && !isUntouched(above) && change(above)) {
+                if (!isSame(before, above)) continue;
+                above.raw = raw;
+            }
+            change(block);
         }
     }
 
@@ -218,13 +234,14 @@ const SourcePreservation = (() => {
 
     function remember(lost, index, block) {
         const key = placeOf(index, block);
-        lost.length += key.length + block.raw.length - (lost.raws.has(key) ? key.length + lost.raws.get(key).length : 0);
+        const raw = block.written ?? block.raw;
+        lost.length += key.length + raw.length - (lost.raws.has(key) ? key.length + lost.raws.get(key).length : 0);
         lost.raws.delete(key);
-        lost.raws.set(key, block.raw);
-        for (const [oldest, raw] of lost.raws) {
+        lost.raws.set(key, raw);
+        for (const [oldest, text] of lost.raws) {
             if (lost.raws.size <= 300 && lost.length <= 2e6) break;
             lost.raws.delete(oldest);
-            lost.length -= oldest.length + raw.length;
+            lost.length -= oldest.length + text.length;
         }
     }
 
@@ -271,7 +288,7 @@ const SourcePreservation = (() => {
         next.forEach((block, index) => {
             const { old } = block;
             if (kept.has(old)) {
-                block.raw = old.raw;
+                block.raw = old.written ?? old.raw;
                 return;
             }
             block.raw = history ? lost.raws.get(placeOf(index, block)) : undefined;
@@ -279,7 +296,7 @@ const SourcePreservation = (() => {
         });
         separateLists(next, render);
         previous.forEach((block, index) => {
-            if (!kept.has(block) && block.raw !== block.canonical) remember(lost, index, block);
+            if (!kept.has(block) && (block.written ?? block.raw) !== block.canonical) remember(lost, index, block);
         });
         const leading = previous[0]?.gap ?? checkpoint.trailing;
         let trailing = previous.length ? checkpoint.trailing : '';

@@ -486,8 +486,25 @@ function lastContentNode(block) {
 // Editing leaves text in pieces: bare spans, bold next to bold, bold inside code. Markdown has no
 // way to write those, so put them together.
 function joinPieces(root) {
+    // Code holds plain text only. A line break splits it, because inline code can't have one. An
+    // image or a link stays, so the source check refuses the edit instead of losing it.
     root.querySelectorAll('code').forEach((code) => {
-        if (code.firstElementChild) code.textContent = code.textContent;
+        if (!code.firstElementChild || code.querySelector('img, a[href]')) return;
+        if (!code.querySelector('br')) {
+            code.textContent = code.textContent;
+            return;
+        }
+        const lines = [''];
+        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        while (walker.nextNode()) {
+            if (walker.currentNode.nodeName === 'BR') lines.push('');
+            else lines[lines.length - 1] += walker.currentNode.data || '';
+        }
+        code.replaceWith(...lines.flatMap((text, index) => {
+            const part = document.createElement('code');
+            part.textContent = text;
+            return [...(index ? [document.createElement('br')] : []), ...(text ? [part] : [])];
+        }));
     });
     root.querySelectorAll('span:not([style])').forEach((span) => span.replaceWith(...span.childNodes));
     const kinds = { B: 'STRONG', I: 'EM', S: 'DEL', STRIKE: 'DEL' };
@@ -529,8 +546,13 @@ function joinPieces(root) {
 // to sit. An empty line, list item or task is not content yet, so it must not reach the
 // Markdown, or the source check below would reject the edit.
 function dropEditingFillers(root) {
-    // A task that is already empty in the file is part of the document.
-    const isKept = (block) => block.querySelector('input[data-empty-task]');
+    // A task from the file stays when its label is deleted, unless it is the last thing in the
+    // document, where Markdown needs a label to show a checkbox.
+    const isLast = (block) => {
+        for (let node = block; node && node !== root; node = node.parentNode) if (node.nextElementSibling) return false;
+        return true;
+    };
+    const isKept = (block) => block.querySelector('input[data-empty-task]') || (block.querySelector('input[data-saved-task]') && !isLast(block));
     root.querySelectorAll('pre br').forEach((br) => br.replaceWith('\n'));
     joinPieces(root);
     // Making a list out of a heading leaves the list inside the heading.
@@ -574,9 +596,10 @@ function dropEditingFillers(root) {
     });
 }
 
-function markEmptyTasks(root) {
+function markSavedTasks(root) {
     root.querySelectorAll(TASK_BOX).forEach((box) => {
         const item = box.closest('li');
+        box.setAttribute('data-saved-task', '');
         if (!/\S/.test(item.textContent) && !item.querySelector('img, hr, pre, table, li')) box.setAttribute('data-empty-task', '');
     });
 }
@@ -729,7 +752,7 @@ function toggleRichTask(box) {
     selection.removeAllRanges();
     selection.addRange(target);
     const done = document.execCommand('insertHTML', false,
-        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}${box.hasAttribute('data-empty-task') ? ' data-empty-task=""' : ''}>`);
+        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}${['data-empty-task', 'data-saved-task'].filter((name) => box.hasAttribute(name)).map((name) => ` ${name}=""`).join('')}>`);
     if (!done) {
         // Fallback without native history: mutate directly and sync.
         selection.removeAllRanges();
@@ -751,7 +774,7 @@ let sourcePreservationBlockedSource = null;
 function canonicalMarkdown(markdown) {
     const root = document.createElement('div');
     root.innerHTML = markdownToHtml(markdown);
-    markEmptyTasks(root);
+    markSavedTasks(root);
     return richHtmlToMarkdown(root);
 }
 
@@ -779,7 +802,7 @@ function dropBlockWhitespace(root) {
 function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
     dropBlockWhitespace(elements.richEditor);
-    markEmptyTasks(elements.richEditor);
+    markSavedTasks(elements.richEditor);
     captureSourcePreservation({ reuse });
     enableRichTasks();
     hydrateLocalImages(elements.richEditor);
