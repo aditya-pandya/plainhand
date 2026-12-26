@@ -68,6 +68,35 @@ const CASES = [
   ['link on a selection', 'one two', ['p', 0, 3], ['@link', '=https://a.b', 'Enter'], '[one](https://a.b) two'],
   ['link removed', 'a [bc](https://x.y) d', ['a', 0, 0], ['@link', '!#linkRemove'], 'a bc d'],
   ['headings are blocked in a table', TABLE, ['td', 'end'], ['#h1', 'Escape'], TABLE],
+  // What was already in the document stays as it was written.
+  ['task list below a finished task', '- [x] one\n\ntwo', ['p', 0, 0], ['@taskList'], '- [x] one\n- [ ] two'],
+  ['an empty finished task is kept', '- [ ] one\n- [x] \n- [ ] two', ['li', 'end'], ['#h2'], '## one\n\n- [x] \n- [ ] two'],
+  ['other bullets keep their marker', '+ alpha\n+ beta\n+ gamma', ['li:nth-child(2)', 1, 1], ['#h2'], '+ alpha\n\n## beta\n\n+ gamma'],
+  ['other numbers keep their place', '1. alpha\n2. beta\n3. gamma', ['li:nth-child(2)', 1, 1], ['#h2'], '1. alpha\n\n## beta\n\n3. gamma'],
+  ['an underlined heading comes back', 'Title\n=====\n\ntext', ['h1', 1, 1], ['#h2'], '## Title\n\ntext', { undo: 1 }],
+  ['code blocks refuse images', 'intro ![alt](a.png) tail', ['p', 1, 1], ['+fencedCode'], 'intro ![alt](a.png) tail'],
+  ['code blocks refuse links', 'see [docs](https://a.b/c) now', ['p', 1, 1], ['+fencedCode'], 'see [docs](https://a.b/c) now'],
+  ['bold off keeps italics and the caret', '# **alpha *beta* end**', ['strong', 2, 2], ['@bold', '=X'], '# alXpha *beta* end'],
+  ['a link saved unchanged', '[report](report.xlsx)', ['a', 1, 1], ['@link', 'Enter'], '[report](report.xlsx)'],
+  ['a link keeps its title and bold', 'a [**memo** x](file.md "t") b', ['a', 1, 1], ['@link', '=new.md', 'Enter'], 'a [**memo** x](new.md "t") b', { undo: 1 }],
+  // Browsers leave hard spaces and empty lines behind, which used to undo the edit.
+  ['Enter after a word', 'one two', ['p', 3, 3], ['Enter'], 'one\n\ntwo'],
+  ['Enter before a word', 'one two', ['p', 4, 4], ['Enter'], 'one\n\ntwo'],
+  ['Enter in a heading', '## one two', ['h2', 4, 4], ['Enter'], '## one\n\n## two'],
+  ['a space in a table cell', TABLE, ['td', 'end'], ['= ', '=x'], TABLE.replace('| c |', '| c x |')],
+  // A selection over several lines changes each line, and nothing it only touches.
+  ['heading on two paragraphs', 'one\n\ntwo\n\nthree', ['p', 0, 'p:nth-child(2)', 3], ['#h2'], '## one\n\n## two\n\nthree'],
+  ['heading on two list items', '- one\n- two\n- three', ['li', 0, 'li:nth-child(2)', 3], ['#h2'], '## one\n\n## two\n\n- three'],
+  ['paragraph on a heading and text', '# one\n\ntwo', ['h1', 0, 'p', 3], ['#paragraph'], 'one\n\ntwo'],
+  ['quote on two paragraphs', 'one\n\ntwo', ['p', 0, 'p:nth-child(2)', 3], ['@quote'], '> one\n> \n> two'],
+  ['bullets on a heading and text', '# one\n\ntwo', ['h1', 0, 'p', 3], ['@insertUnorderedList'], '- one\n- two'],
+  ['bullets leave a touched heading', '# one\n\ntwo', ['h1', 3, 'p', 3], ['@insertUnorderedList'], '# one\n\n- two'],
+  ['tasks below a spaced task list', '- [ ] one\n\n- [x] two\n\nthree', ['#richEditor > p', 0, 0], ['@taskList'], '- [ ] one\n\n- [x] two\n\n- [ ] three'],
+  ['tick in a spaced task list', '- [ ] one\n\n- [ ] two', ['p', 'end'], ['!li:nth-child(2) input'], '- [ ] one\n\n- [x] two'],
+  ['bold task', '**one** two', ['strong', 1, 1], ['@taskList'], '- [ ] **one** two'],
+  ['a divider keeps the selected text', 'one two', ['p', 0, 3], ['+rule'], 'one\n\n---\n\ntwo'],
+  ['code leaves the space out', 'one two', ['p', 0, 4], ['@code'], '`one` two'],
+  ['code block from a heading', '# one', ['h1', 1, 1], ['+fencedCode'], '```\none\n```'],
 ];
 
 async function main() {
@@ -78,7 +107,7 @@ async function main() {
     win.webContents.debugger.attach('1.3');
     await cdp(win, 'Emulation.setFocusEmulationEnabled', { enabled: true });
     await js(win, "if (state.view === 'reader') closeReader();");
-    for (const [name, markdown, at, steps, expected] of CASES) {
+    for (const [name, markdown, at, steps, expected, { undo = 30 } = {}] of CASES) {
       await js(win, `(() => {
         if (activeFormat() !== 'rich') setEditFormat('rich');
         hideSourceGuard();
@@ -91,6 +120,7 @@ async function main() {
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
         let text = walker.nextNode();
         if (at[1] === 'end') { for (let next = text; next; next = walker.nextNode()) text = next; selection.collapse(text, text.length); }
+        else if (at.length === 4) selection.setBaseAndExtent(text, at[1], document.createTreeWalker(elements.richEditor.querySelector(at[2]), NodeFilter.SHOW_TEXT).nextNode(), at[3]);
         else selection.setBaseAndExtent(text, at[1], text, at[2]);
       })()`);
       for (const step of steps) { await perform(win, step); await settle(win); }
@@ -98,7 +128,7 @@ async function main() {
       assert.equal(result.warned, false, `${name}: the edit should be kept, got ${JSON.stringify(result.markdown)}`);
       assert.equal(result.markdown, expected, name);
       assert.ok(result.stable, `${name}: the page should match its saved Markdown`);
-      for (let n = 0; n < 30 && await js(win, 'state.markdown') !== markdown; n += 1) { win.webContents.undo(); await settle(win); }
+      for (let n = 0; n < undo && await js(win, 'state.markdown') !== markdown; n += 1) { win.webContents.undo(); await settle(win); }
       assert.equal(await js(win, 'state.markdown'), markdown, `${name}: undo should return to the start`);
     }
 
@@ -118,6 +148,26 @@ async function main() {
     await click(win, '#moreFormatButton');
     assert.match(await js(win, 'elements.moreFormatMenu.textContent'), /Not available inside a table/);
     await press(win, 'Escape');
+
+    // Safari clears the selection when a toolbar button takes the focus. The style still goes where the caret was.
+    await js(win, "setDocumentFromMarkdown('one\\n\\n## two'); elements.richEditor.focus(); getSelection().collapse(elements.richEditor.querySelector('h2').firstChild, 1);");
+    await settle(win);
+    await js(win, 'getSelection().removeAllRanges(); elements.blockStyleButton.focus()');
+    await press(win, 'Enter');
+    await settle(win);
+    assert.equal(await js(win, 'document.activeElement.dataset.id'), 'h2');
+    await perform(win, 'ArrowDown');
+    await perform(win, 'Enter');
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), 'one\n\n### two');
+
+    // Moving on to something else closes the menu.
+    await js(win, 'elements.blockStyleButton.focus()');
+    await press(win, 'Enter');
+    await js(win, 'openFind()');
+    await settle(win);
+    assert.equal(await js(win, 'PlainRichFormat.menuOpen()'), false, 'Find closes the menu');
+    await js(win, 'closeFind()');
 
     // At every width the row fits, and each tool is in the row or in More, never both.
     for (const width of [1440, 1280, 1024, 900, 768, 640, 390, 375, 320]) {

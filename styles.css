@@ -2001,6 +2001,13 @@ kbd {
     color: var(--text-tertiary);
 }
 
+/* Code has no formatting in Markdown, so bold or a strike across it shows only around it. */
+.prose code :is(strong, b, em, i, u, del, s, strike) {
+    font-style: inherit;
+    font-weight: inherit;
+    text-decoration: none;
+}
+
 .prose input[type="checkbox"] {
     margin: 0 0.4em 0 0;
     accent-color: var(--accent-primary);
@@ -2316,7 +2323,7 @@ kbd {
 
     .format-menu-item { min-height: 44px; font-size: 15px; }
     .format-menu-item kbd { display: none; }
-    .link-button { min-height: 44px; }
+    .link-popover .link-button { min-height: 44px; }
 
     .rich-editor,
     .markdown-highlight,

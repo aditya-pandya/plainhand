@@ -344,6 +344,7 @@ function sanitizeHtml(html, { preserveStyles = false } = {}) {
         const alt = node.tagName === 'IMG' ? node.getAttribute('alt') : '';
         const title = ['A', 'IMG'].includes(node.tagName) ? node.getAttribute('title') : '';
         const codeLanguage = safeCodeLanguage(node);
+        const start = node.tagName === 'OL' && node.hasAttribute('start') ? Number(node.getAttribute('start')) : 1;
         const align = ['TH', 'TD'].includes(node.tagName) ? String(node.getAttribute('align') || '').trim().toLowerCase() : '';
         Array.from(node.attributes).forEach((attribute) => node.removeAttribute(attribute.name));
         if (['left', 'right', 'center'].includes(align)) node.setAttribute('align', align);
@@ -356,17 +357,20 @@ function sanitizeHtml(html, { preserveStyles = false } = {}) {
         if (alt) node.setAttribute('alt', alt);
         if (title) node.setAttribute('title', title);
         if (codeLanguage) node.setAttribute('class', codeLanguage);
+        if (Number.isInteger(start) && start >= 0 && start !== 1 && start < 1e9) node.setAttribute('start', String(start));
     });
 
     return template.innerHTML;
 }
 
+// In a list with blank lines between its items, the checkbox sits in the item's first paragraph.
+const TASK_BOX = 'li > input[type="checkbox"], li > p:first-child > input[type="checkbox"]';
+
 function createTurndownService() {
     if (typeof TurndownService === 'undefined') return null;
     const fencedPreReplacement = (node, options) => {
-        // The Markdown parser drops one empty last line each time it reads a code block, so an
-        // edit that kept them would never match its own saved source.
-        const code = node.textContent.replace(/\n+$/, '');
+        // The last line break only ends the last line. Any before it are empty lines someone typed.
+        const code = node.textContent.replace(/\n$/, '');
         const language = safeCodeLanguage(node.querySelector('code')).replace(/^language-/i, '');
         const longest = Math.max(0, ...(code.match(/`+/g) || []).map((run) => run.length));
         const fence = '`'.repeat(Math.max(3, longest + 1));
@@ -392,10 +396,10 @@ function createTurndownService() {
     service.addRule('paperListItem', {
         filter: 'li',
         replacement(content, node, options) {
-            let item = content
-                .replace(/^\n+/, '')
-                .replace(/\n+$/, '\n')
-                .replace(/\n/g, '\n    ');
+            // Items hold paragraphs when the list has blank lines between them. Keep the blank line,
+            // except after the last item, where it would mean nothing.
+            const spaced = /\n$/.test(content);
+            let item = content.replace(/^\n+|\n+$/g, '').replace(/\n(?!\n)/g, '\n    ');
             const parent = node.parentNode;
             let prefix = `${options.bulletListMarker} `;
             if (parent.nodeName === 'OL') {
@@ -404,7 +408,7 @@ function createTurndownService() {
                 prefix = `${start ? Number(start) + index : index + 1}. `;
             }
             item = item.replace(/^\[([ xX])\]\s+/, '[$1] ');
-            return prefix + item + (node.nextSibling && !/\n$/.test(item) ? '\n' : '');
+            return prefix + item + (node.nextElementSibling ? (spaced ? '\n\n' : '\n') : '');
         }
     });
 
@@ -418,7 +422,7 @@ function createTurndownService() {
     service.addRule('paperTaskCheckbox', {
         filter(node) {
             return node.nodeName === 'INPUT' && String(node.getAttribute('type')).toLowerCase() === 'checkbox' &&
-                node.parentNode?.nodeName === 'LI';
+                node.matches(TASK_BOX);
         },
         replacement(content, node) {
             return node.checked || node.hasAttribute('checked') ? '[x] ' : '[ ] ';
@@ -447,7 +451,12 @@ function configureConverters() {
     turndownService = createTurndownService();
     if (typeof marked !== 'undefined') {
         const isGfm = state.preferences.flavor === 'GFM';
+        // Marked drops one empty line from the end of a code block. Add the line break it removes.
+        const renderer = new marked.Renderer();
+        const renderCode = renderer.code;
+        renderer.code = function (code, ...rest) { return renderCode.call(this, `${code}\n`, ...rest); };
         marked.setOptions({
+            renderer,
             gfm: isGfm,
             breaks: isGfm,
             mangle: false,
@@ -471,20 +480,59 @@ const isBlankText = (node) => node?.nodeType === Node.TEXT_NODE && !/[^ \t\r\n]/
 function lastContentNode(block) {
     let node = block.lastChild;
     while (isBlankText(node)) node = node.previousSibling;
-    return node;
+    return node && /^(A|B|DEL|EM|I|S|SPAN|STRIKE|STRONG|U)$/.test(node.nodeName) ? lastContentNode(node) : node;
+}
+
+// Editing leaves text in pieces: bare spans, bold next to bold, bold inside code. Markdown has no
+// way to write those, so put them together.
+function joinPieces(root) {
+    root.querySelectorAll('code').forEach((code) => {
+        if (code.firstElementChild) code.textContent = code.textContent;
+    });
+    root.querySelectorAll('span:not([style])').forEach((span) => span.replaceWith(...span.childNodes));
+    const kinds = { B: 'STRONG', I: 'EM', S: 'DEL', STRIKE: 'DEL' };
+    const kind = (node) => (node?.nodeType === Node.ELEMENT_NODE && !node.hasAttribute('style') ? kinds[node.nodeName] || node.nodeName : '');
+    root.querySelectorAll('strong, b, em, i, del, s, strike, u, code').forEach((node) => {
+        if (node.parentNode?.nodeName === 'PRE') return;
+        while (kind(node) && kind(node.nextSibling) === kind(node)) {
+            node.append(...node.nextSibling.childNodes);
+            node.nextSibling.remove();
+        }
+    });
+    // Browsers leave a list inside the paragraph it came from, and an item inside the item above it.
+    root.querySelectorAll('p > ul, p > ol').forEach((list) => list.parentNode?.nodeName === 'P' && list.parentNode.replaceWith(...list.parentNode.childNodes));
+    Array.from(root.querySelectorAll('li > li')).reverse().forEach((item) => {
+        const parent = item.parentNode;
+        while (item.nextSibling && item.nextSibling.nodeName !== 'LI') item.append(item.nextSibling);
+        parent.after(item);
+    });
+    // One item with space around it makes the whole list spaced.
+    root.querySelectorAll('ul, ol').forEach((list) => {
+        const items = Array.from(list.children).filter((item) => item.nodeName === 'LI');
+        if (!items.some((item) => item.querySelector(':scope > p'))) return;
+        items.filter((item) => !item.querySelector(':scope > p')).forEach((item) => {
+            const line = document.createElement('p');
+            while (item.firstChild && !/^(BLOCKQUOTE|DIV|H[1-6]|HR|OL|PRE|TABLE|UL)$/.test(item.firstChild.nodeName)) line.append(item.firstChild);
+            if (line.firstChild) item.prepend(line);
+        });
+    });
+    // Formatting that starts before a checkbox wraps it too. The checkbox comes first in Markdown.
+    root.querySelectorAll('li :is(strong, b, em, i, del, s, strike, u) > input[type="checkbox"]').forEach((box) => {
+        let outer = box.parentNode;
+        while (/^(STRONG|B|EM|I|DEL|S|STRIKE|U)$/.test(outer.parentNode.nodeName)) outer = outer.parentNode;
+        outer.before(box, ' ');
+    });
+    root.normalize();
 }
 
 // While a person types, the browser keeps a <br> in each empty line so the caret has a place
 // to sit. An empty line, list item or task is not content yet, so it must not reach the
 // Markdown, or the source check below would reject the edit.
 function dropEditingFillers(root) {
-    root.querySelectorAll('pre br').forEach((br) => {
-        const rest = document.createRange();
-        rest.setStartAfter(br);
-        rest.setEndAfter(br.closest('pre').lastChild);
-        if (rest.toString()) br.replaceWith('\n');
-        else br.remove();
-    });
+    // A task that is already empty in the file is part of the document.
+    const isKept = (block) => block.querySelector('input[data-empty-task]');
+    root.querySelectorAll('pre br').forEach((br) => br.replaceWith('\n'));
+    joinPieces(root);
     // Making a list out of a heading leaves the list inside the heading.
     root.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((heading) => {
         if (heading.querySelector('ul, ol')) heading.replaceWith(...heading.childNodes);
@@ -492,25 +540,44 @@ function dropEditingFillers(root) {
     [root, ...root.querySelectorAll('p, div, li, blockquote, h1, h2, h3, h4, h5, h6, td, th')].forEach((block) => {
         for (let last = lastContentNode(block); last?.nodeName === 'BR'; last = lastContentNode(block)) last.remove();
     });
-    root.querySelectorAll('br + p, br + div, br + ul, br + ol, br + pre, br + blockquote, br + table, br + hr').forEach((block) => {
+    root.querySelectorAll('br + p, br + div, br + h1, br + h2, br + h3, br + h4, br + h5, br + h6, br + ul, br + ol, br + pre, br + blockquote, br + table, br + hr').forEach((block) => {
         if (block.previousSibling.nodeName === 'BR') block.previousSibling.remove();
     });
-    // Next to formatted text, browsers type a space as a non-breaking one. Save the plain space.
+    // Next to formatted text and at either end of a line, browsers type a space as a non-breaking
+    // one. Save the plain space, or nothing at the end of a line.
+    const isInline = (node) => /^(A|B|CODE|DEL|EM|I|S|SPAN|STRIKE|STRONG|U)$/.test(node?.nodeName);
+    const beside = (node, side) => {
+        let from = node;
+        while (!from[side] && isInline(from.parentNode)) from = from.parentNode;
+        const next = from[side];
+        return next && !/^(BLOCKQUOTE|DIV|H[1-6]|HR|OL|P|PRE|TABLE|UL)$/.test(next.nodeName) ? next : null;
+    };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const isInline = (node) => node?.nodeType === Node.ELEMENT_NODE && /^(A|B|CODE|DEL|EM|I|S|SPAN|STRIKE|STRONG|U)$/.test(node.nodeName);
     while (walker.nextNode()) {
         const node = walker.currentNode;
-        const before = isInline(node.previousSibling) ? node.previousSibling.textContent : '';
-        const after = isInline(node.nextSibling) ? node.nextSibling.textContent : '';
-        if (/\S$/.test(before) && (/^\u00a0\S/.test(node.data) || (node.data === '\u00a0' && /^\S/.test(after)))) node.data = ` ${node.data.slice(1)}`;
-        if (/^\S/.test(after) && /\S\u00a0$/.test(node.data)) node.data = `${node.data.slice(0, -1)} `;
+        if (!/^\u00a0|\u00a0$/.test(node.data) || node.parentNode.closest('code, pre')) continue;
+        const line = node.parentNode.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, div') || root;
+        if (!/\S/.test(line.textContent) && !line.querySelector('img')) continue;
+        const before = beside(node, 'previousSibling');
+        const after = beside(node, 'nextSibling');
+        if (!after) node.data = node.data.replace(/[ \u00a0]+$/, '');
+        else if (/\S\u00a0$/.test(node.data) && /^\S/.test(after.textContent)) node.data = node.data.replace(/\u00a0$/, ' ');
+        if (!before) node.data = node.data.replace(/^[ \u00a0]+/, '');
+        else if (/\S$/.test(before.textContent) && (/^\u00a0\S/.test(node.data) || (node.data === '\u00a0' && /^\S/.test(after?.textContent)))) node.data = node.data.replace(/^\u00a0/, ' ');
     }
-    Array.from(root.querySelectorAll('li, blockquote p, blockquote div, li p, li div')).reverse().forEach((block) => {
-        if (/\S/.test(block.textContent) || block.querySelector('img, hr, pre, table, li')) return;
+    Array.from(root.querySelectorAll('li, blockquote p, blockquote div, li p, li div, h1, h2, h3, h4, h5, h6')).reverse().forEach((block) => {
+        if (/\S/.test(block.textContent) || block.querySelector('img, hr, pre, table, li') || isKept(block)) return;
         block.remove();
     });
     root.querySelectorAll('ul, ol, blockquote').forEach((block) => {
         if (!block.textContent.trim() && !block.querySelector('img, hr, pre, table, li')) block.remove();
+    });
+}
+
+function markEmptyTasks(root) {
+    root.querySelectorAll(TASK_BOX).forEach((box) => {
+        const item = box.closest('li');
+        if (!/\S/.test(item.textContent) && !item.querySelector('img, hr, pre, table, li')) box.setAttribute('data-empty-task', '');
     });
 }
 
@@ -646,7 +713,7 @@ function setMarkdownEditorText(text) {
 
 // The sanitizer emits disabled checkboxes; only the rich pane makes list-item ones interactive.
 function enableRichTasks() {
-    elements.richEditor.querySelectorAll('li > input[type="checkbox"]').forEach((box) => {
+    elements.richEditor.querySelectorAll(TASK_BOX).forEach((box) => {
         box.removeAttribute('disabled');
         box.setAttribute('aria-label', 'Task done');
     });
@@ -662,7 +729,7 @@ function toggleRichTask(box) {
     selection.removeAllRanges();
     selection.addRange(target);
     const done = document.execCommand('insertHTML', false,
-        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}>`);
+        `<input type="checkbox" aria-label="Task done"${next ? ' checked=""' : ''}${box.hasAttribute('data-empty-task') ? ' data-empty-task=""' : ''}>`);
     if (!done) {
         // Fallback without native history: mutate directly and sync.
         selection.removeAllRanges();
@@ -684,6 +751,7 @@ let sourcePreservationBlockedSource = null;
 function canonicalMarkdown(markdown) {
     const root = document.createElement('div');
     root.innerHTML = markdownToHtml(markdown);
+    markEmptyTasks(root);
     return richHtmlToMarkdown(root);
 }
 
@@ -711,6 +779,7 @@ function dropBlockWhitespace(root) {
 function renderRichFromMarkdown({ reuse = false } = {}) {
     elements.richEditor.innerHTML = markdownToHtml(state.markdown);
     dropBlockWhitespace(elements.richEditor);
+    markEmptyTasks(elements.richEditor);
     captureSourcePreservation({ reuse });
     enableRichTasks();
     hydrateLocalImages(elements.richEditor);
@@ -1071,7 +1140,7 @@ function cancelUndoOnEdit() {
     renderClearState();
 }
 
-function syncFromRich({ flash = false, replacing = false, keepEmpty = false } = {}) {
+function syncFromRich({ flash = false, replacing = false, keepEmpty = false, history = false } = {}) {
     if (!replacing && !state.richEditAllowed && sourceOnlyCount(findSourceOnlyMarkdown(state.markdown))) {
         renderRichFromMarkdown();
         showSourceGuard('warning', { focus: true });
@@ -1091,7 +1160,7 @@ function syncFromRich({ flash = false, replacing = false, keepEmpty = false } = 
     const previousMarkdown = state.markdown;
     if (!replacing && sourcePreservationCheckpoint?.source === previousMarkdown && sourcePreservationBlockedSource !== previousMarkdown) {
         const next = SourcePreservation.preserve(sourcePreservationCheckpoint,
-            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown);
+            elements.richEditor, richHtmlToMarkdown, canonicalMarkdown, { history });
         if (!next && state.sourceOnlySnapshot === null) {
             // Keep the exact source if the proposed Markdown cannot be matched
             // to the edited view, and require the same explicit conversion
@@ -1748,6 +1817,7 @@ function renderFormat() {
 
 // Switch the one visible editor. Both stay mounted and in sync, so nothing is reserialized here.
 function setEditFormat(format, { focus = true, explicit = true } = {}) {
+    window.PlainRichFormat?.closeMenu({ restore: false });
     const next = format === 'markdown' ? 'markdown' : 'rich';
     const previous = activeFormat();
     if (next === previous) {
@@ -1792,6 +1862,7 @@ function toggleFormat() {
 }
 
 function openReader() {
+    window.PlainRichFormat?.closeMenu({ restore: false });
     closeOutlineDrawer({ restore: false });
     closeSettings();
     const fromEdit = state.view === 'edit';
@@ -2956,7 +3027,7 @@ function linkDialogOpen() {
 
 function closeLinkDialog({ restore = true } = {}) {
     if (!linkDialogOpen()) return;
-    const opener = linkDialogState.opener;
+    const { opener, range } = linkDialogState;
     elements.linkDialog.hidden = true;
     elements.linkError.hidden = true;
     elements.linkError.textContent = '';
@@ -2966,6 +3037,12 @@ function closeLinkDialog({ restore = true } = {}) {
     if (restore) {
         if (opener && document.contains(opener) && opener !== document.body) opener.focus({ preventScroll: true });
         else elements.richEditor.focus({ preventScroll: true });
+        // Safari forgets where the caret was once the address field has the focus.
+        if (document.activeElement === elements.richEditor && range?.startContainer.isConnected && range.endContainer.isConnected) {
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
     }
 }
 
@@ -3008,7 +3085,7 @@ function completeLinkAddress(value) {
     const address = String(value || '').trim();
     if (/^[^\s@/:?#]+@[^\s@/:?#]+\.[a-z]{2,}$/i.test(address)) return `mailto:${address}`;
     const host = address.match(/^((?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[/?#]|$)/i)?.[1];
-    if (!host || /\.(md|markdown|mdown|txt|html?|pdf|png|jpe?g|gif|webp|svg|csv|json|docx?)$/i.test(host)) return address;
+    if (!host || /\.(md|markdown|mdown|txt|html?|pdf|png|jpe?g|gif|webp|heic|tiff?|svg|csv|tsv|json|xml|ya?ml|toml|docx?|xlsx?|pptx?|numbers|key|rtf|odt|epub|zip|mp[34]|m4a|wav|mov|css|js|ts)$/i.test(host)) return address;
     return `https://${address}`;
 }
 
@@ -3032,6 +3109,11 @@ function takeLinkSelection() {
 }
 
 function submitLinkDialog() {
+    const { link } = linkDialogState;
+    if (link && elements.linkInput.value === link.getAttribute('href')) {
+        closeLinkDialog();
+        return;
+    }
     const href = safeUrl(completeLinkAddress(elements.linkInput.value));
     if (!href) {
         elements.linkError.textContent = elements.linkInput.value.trim() ? 'That link address is not allowed' : 'Enter a link address';
@@ -3042,7 +3124,9 @@ function submitLinkDialog() {
     const text = elements.linkTextInput.value.trim() || elements.linkInput.value.trim();
     const range = takeLinkSelection();
     if (!range) return;
-    if (range.collapsed) document.execCommand('insertHTML', false, `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`);
+    // Editing keeps the link's title and any bold or italic inside it.
+    if (link) window.PlainRichFormat.rewriteTag(link, (copy) => copy.setAttribute('href', href));
+    else if (range.collapsed) document.execCommand('insertHTML', false, `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`);
     else document.execCommand('createLink', false, href);
     window.getSelection().collapseToEnd();
     syncFromRich();
@@ -3950,12 +4034,12 @@ function bindEvents() {
             renderRichFromMarkdown();
             return;
         }
-        syncFromRich();
+        syncFromRich({ history: /^history/.test(event.inputType) });
         enableRichTasks();
     });
     elements.richEditor.addEventListener('click', (event) => {
         const box = event.target;
-        if (!box?.matches?.('li > input[type="checkbox"]')) return;
+        if (!box?.matches?.(TASK_BOX)) return;
         if (blockRichMutation(event)) return;
         // Cancel the native toggle (keeps property and attribute in agreement) and replace the
         // box in one native edit transaction so undo/redo restore it.
