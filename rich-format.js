@@ -22,6 +22,7 @@
         ['rule', 'Divider'],
         ['replaceClipboard', 'Replace with clipboard']
     ];
+    const INLINE_TAG = { bold: 'strong, b', italic: 'em, i', underline: 'u', strike: 'del, s, strike' };
     const HEADING = 'h1, h2, h3, h4, h5, h6';
     const BLOCK = `p, div, li, pre, blockquote, td, th, ${HEADING}`;
     const TOP_BLOCK = /^(P|DIV|H[1-6])$/;
@@ -145,12 +146,69 @@
         return QUERY[id] ? Boolean(query(QUERY[id])) : false;
     }
 
+    // Markdown can't keep two spaces at the edge of a piece of code, so a link must not cut there.
+    function splitsSpaces({ code, range }) {
+        const piece = (cut) => { const part = document.createRange(); part.selectNodeContents(code); cut(part); return part.toString(); };
+        const before = piece((part) => part.setEnd(range.startContainer, range.startOffset));
+        const after = piece((part) => part.setStart(range.endContainer, range.endOffset));
+        const inside = range.toString();
+        const spaces = (text, side) => text.match(side === 'end' ? /\s*$/ : /^\s*/)[0].length;
+        return Boolean((before && spaces(before, 'end') + spaces(inside, 'start') > 1) || (after && spaces(inside, 'end') + spaces(after, 'start') > 1));
+    }
+
+    const textNodes = (root) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const found = [];
+        while (walker.nextNode()) found.push(walker.currentNode);
+        return found;
+    };
+
+    // Each visible character with its formatting. Spaces are left out: Markdown moves them outside.
+    function reading(root) {
+        return textNodes(root).filter((node) => !node.parentElement.closest('pre')).map((node) => {
+            const at = node.parentElement;
+            const styles = at.closest('code') ? 'code' : Object.values(INLINE_TAG).map((tag) => (at.closest(tag) ? 1 : 0)).join('');
+            return Array.from(node.data.replace(/\s/g, ''), (character) => character + styles).join('');
+        }).join('');
+    }
+
+    // Markdown can't write every mix of styles on part of a word. Try it on a copy first, because
+    // a mix it can't write would turn into asterisks when the document is opened again.
+    function survives(id, { range }) {
+        const tag = INLINE_TAG[id];
+        if (!tag || range.collapsed || query(QUERY[id])) return true;
+        const blocks = Array.from(editor().childNodes).filter((node) => range.intersectsNode(node));
+        const trial = document.createElement('div');
+        trial.append(...blocks.map((node) => node.cloneNode(true)));
+        const reopened = () => {
+            const root = document.createElement('div');
+            root.innerHTML = markdownToHtml(richHtmlToMarkdown(trial));
+            return reading(root) === reading(trial);
+        };
+        if (!reopened()) return true; // it already reads differently, so this change is not the cause
+        const copies = textNodes(trial);
+        blocks.flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node] : textNodes(node))).forEach((node, index) => {
+            const from = node === range.startContainer ? range.startOffset : 0;
+            const to = node === range.endContainer ? range.endOffset : node.length;
+            let copy = copies[index];
+            if (from >= to || !range.intersectsNode(node) || copy.parentElement.closest(`${tag}, pre, code`)) return;
+            if (to < copy.length) copy.splitText(to);
+            if (from) copy = copy.splitText(from);
+            const mark = document.createElement(tag.split(',')[0]);
+            copy.replaceWith(mark);
+            mark.append(copy);
+        });
+        return reopened();
+    }
+
     // Why a tool can't be used at the caret, or '' when it can.
     function unavailable(id, selected) {
         const kind = /^h[1-6]$/.test(id) ? 'heading' : id;
         if (id === 'taskList' && state.preferences.flavor !== 'GFM') return 'Task lists need the GFM setting for Markdown';
         if (!selected) return '';
         const ctx = scopeOf(id, selected);
+        if (ctx.code && INLINE_TAG[kind] && !isActive(kind, ctx)) return 'Not available inside inline code';
+        if (kind === 'link' && ctx.code && !ctx.link && splitsSpaces(ctx)) return 'Switch to Markdown to link part of this code';
         if (ctx.cell && IN_TABLE.has(kind)) return 'Not available inside a table';
         if (ctx.spansCode) return 'Select text without the code block';
         if (ctx.pre && IN_CODE.has(kind)) return 'Not available inside a code block';
@@ -771,6 +829,10 @@
         if (id === 'link') {
             openLinkDialog(ctx.range, ctx.link);
             return true;
+        }
+        if (ctx && !survives(id, ctx)) {
+            announce('Markdown can’t write that mix. Try the whole word');
+            return false;
         }
         return edit(() => apply(id, ctx, exact));
     }

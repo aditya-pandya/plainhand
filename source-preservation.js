@@ -255,8 +255,8 @@ const SourcePreservation = (() => {
     }
 
     function preserve(checkpoint, root, convert, render, { history = false } = {}) {
-        // Code blocks can't hold a picture, so saving would lose it.
-        if (root.querySelector('pre img')) return null;
+        // Code blocks can't hold a picture or a link, so saving would lose the picture or the address.
+        if (root.querySelector('pre img, pre a[href]')) return null;
         const previous = checkpoint.blocks.map(({ written, ...block }) => ({ ...block, raw: written ?? block.raw }));
         const next = editorBlocks(root, convert, previous);
         const unmatched = new Set(previous);

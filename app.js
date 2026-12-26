@@ -624,13 +624,23 @@ function dropEditingFillers(root) {
     });
 }
 
+// Marks what came from the file, so it isn't mistaken for something the browser added while editing:
+// tasks, and paragraphs that hold only a non-breaking space.
 function markSavedTasks(root) {
     root.querySelectorAll(TASK_BOX).forEach((box) => box.setAttribute('data-saved-task', ''));
+    root.querySelectorAll('p').forEach((line) => {
+        if (/^\u00a0+$/.test(line.textContent) && !line.children.length) line.setAttribute('data-saved-blank', '');
+    });
 }
+
+const SAVED_SPACE = '\ufdd0'; // never used in real text, so it is safe to swap back
 
 function richHtmlToMarkdown(root = elements.richEditor) {
     if (!turndownService) return root.innerText || root.textContent || '';
     const source = root.cloneNode(true);
+    source.querySelectorAll('p[data-saved-blank]').forEach((line) => {
+        if (/^\u00a0+$/.test(line.textContent)) line.textContent = SAVED_SPACE.repeat(line.textContent.length);
+    });
     dropEditingFillers(source);
     // Highlight.js may auto-detect and add a language class to unlabelled
     // code. Serialization must read the language declared by the source.
@@ -644,7 +654,8 @@ function richHtmlToMarkdown(root = elements.richEditor) {
     const normalized = sanitizeHtml(source.innerHTML, { preserveStyles: true });
     try {
         // A checkbox with no label needs the space after it, or it reads as plain text.
-        return turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ');
+        return turndownService.turndown(normalized).trim().replace(/(^|\n)([ >]*(?:[-*+]|\d+[.)]) +\[[ x]\])$/, '$1$2 ')
+            .replaceAll(SAVED_SPACE, '&nbsp;');
     } catch (error) {
         console.error('Rich text conversion failed:', error);
         return root.innerText || root.textContent || '';
@@ -2947,7 +2958,9 @@ function loadBrowserFile(file) {
 async function readClipboard() {
     if (navigator.clipboard?.read) {
         for (const item of await navigator.clipboard.read()) {
-            if (item.types.includes('text/html')) return { html: await (await item.getType('text/html')).text(), text: '' };
+            if (!item.types.includes('text/html')) continue;
+            const read = async (type) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+            return { html: await read('text/html'), text: await read('text/plain') };
         }
     }
     return { html: '', text: await navigator.clipboard.readText() };
@@ -3035,6 +3048,12 @@ async function replaceWithClipboard() {
 let insertingRich = false;
 
 function insertRichContent({ html, text }) {
+    const at = window.getSelection().anchorNode;
+    if (html && (at?.nodeType === Node.ELEMENT_NODE ? at : at?.parentElement)?.closest('pre')) {
+        // Code is plain text. A link or picture inside it could not be saved.
+        text = text || new DOMParser().parseFromString(html, 'text/html').body.textContent;
+        html = '';
+    }
     insertingRich = true; // the browser reports each step; save once at the end
     try {
         if (html) document.execCommand('insertHTML', false, sanitizeHtml(html, { preserveStyles: true }));

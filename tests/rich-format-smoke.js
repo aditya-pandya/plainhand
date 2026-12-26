@@ -191,6 +191,51 @@ async function main() {
     assert.equal(await js(win, 'PlainRichFormat.menuOpen()'), false, 'Find closes the menu');
     await js(win, 'closeFind()');
 
+    // What Markdown can't hold is refused with a reason, and nothing is lost.
+    const inWord = async (markdown, word, from, to) => {
+      await js(win, `setDocumentFromMarkdown(${JSON.stringify(markdown)}); elements.toast.hidden = true; elements.richEditor.focus(); (() => { const walker = document.createTreeWalker(elements.richEditor, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode()) && !node.data.includes(${JSON.stringify(word)})); const at = node.data.indexOf(${JSON.stringify(word)}); getSelection().setBaseAndExtent(node, at + ${from}, node, at + ${to}); })()`);
+      await settle(win);
+    };
+    const said = () => js(win, "elements.toast.hidden ? '' : elements.toast.textContent");
+    for (const [markdown, id, from, to, saved, message] of [
+      ['Say *~~italic~~* end', 'bold', 0, 2, 'Say *~~italic~~* end', /can’t write that mix/],
+      ['Say *~~italic~~* end', 'bold', 0, 6, 'Say *~~**italic**~~* end', null],
+      ['Say *italic* end', 'bold', 0, 2, null, null],
+      ['Say `italic` end', 'bold', 0, 6, 'Say `italic` end', /inside inline code/],
+      ['Say `italic  bold` end', 'link', 0, 6, 'Say `italic  bold` end', /link part of this code/],
+    ]) {
+      await inWord(markdown, 'italic', from, to);
+      await js(win, `PlainRichFormat.run('${id}')`);
+      await settle(win);
+      const now = await js(win, 'state.markdown');
+      if (saved === null) assert.notEqual(now, markdown, `${id} works on part of ${markdown}`);
+      else assert.equal(now, saved, `${id} on ${markdown}`);
+      if (message) assert.match(await said(), message);
+      const reads = await js(win, "(() => { const again = document.createElement('div'); again.innerHTML = markdownToHtml(state.markdown); return [again.textContent.trim(), elements.richEditor.textContent.trim()]; })()");
+      assert.equal(reads[0], reads[1], 'reads the same when opened again');
+    }
+
+    // Deleting from a code block into a link would drop the address, so the edit is taken back.
+    const codeThenLink = '```text\nalpha beta\n```\n\nSee [the site](https://a.b/c) now';
+    await inWord(codeThenLink, 'alpha', 5, 5);
+    await js(win, "getSelection().extend(elements.richEditor.querySelector('a').firstChild, 4)");
+    await press(win, 'Backspace');
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), codeThenLink);
+    assert.match(await js(win, 'elements.richEditor.innerHTML'), /href="https:\/\/a\.b\/c"/);
+
+    // A link pasted into code becomes plain text.
+    await inWord(codeThenLink, 'alpha', 5, 5);
+    await js(win, `insertRichContent({ html: '<a href="https://q.r">link</a>', text: 'link' })`);
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), codeThenLink.replace('alpha', 'alphalink'));
+
+    // A paragraph that holds only a non-breaking space stays while the text around it changes.
+    await inWord('One\n\n&nbsp;\n\nTwo', 'Two', 3, 3);
+    await cdp(win, 'Input.insertText', { text: '!' });
+    await settle(win);
+    assert.equal(await js(win, 'state.markdown'), 'One\n\n&nbsp;\n\nTwo!');
+
     // At every width the row fits, and each tool is in the row or in More, never both.
     for (const width of [1440, 1280, 1024, 900, 768, 640, 390, 375, 320]) {
       win.setContentSize(width, 800);
