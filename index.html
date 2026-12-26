@@ -95,26 +95,37 @@
                 <span class="sr-only" id="richEditorNote">Formatted edits can simplify Markdown syntax. Switch to Markdown to preserve exact source.</span>
                 <div class="pane-actions">
                     <div class="format-toolbar rich-only" role="toolbar" aria-label="Formatting">
+                            <button class="format-tool format-menu-trigger tool-style" id="blockStyleButton" type="button" title="Paragraph style" aria-label="Paragraph style: Paragraph" aria-haspopup="menu" aria-expanded="false" aria-controls="blockStyleMenu">
+                                <span class="style-name">Paragraph</span><span class="style-short">Text</span>
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+                            </button>
+                            <span class="tool-gap" aria-hidden="true"></span>
                             <button class="format-tool tool-bold" data-command="bold" title="Bold  ⌘B" aria-label="Bold">B</button>
                             <button class="format-tool tool-italic" data-command="italic" title="Italic  ⌘I" aria-label="Italic">I</button>
-                            <button class="format-tool tool-underline" data-command="underline" title="Underline  ⌘U" aria-label="Underline">U</button>
-                            <button class="format-tool tool-strike" data-command="strikeThrough" title="Strikethrough  ⌘⇧X" aria-label="Strikethrough">S</button>
+                            <button class="format-tool tool-underline tool-overflow" data-command="underline" title="Underline  ⌘U" aria-label="Underline">U</button>
+                            <button class="format-tool tool-strike tool-overflow" data-command="strikeThrough" title="Strikethrough  ⌘⇧X" aria-label="Strikethrough">S</button>
                             <span class="tool-gap" aria-hidden="true"></span>
-                            <button class="format-tool" data-command="code" title="Inline code" aria-label="Inline code">
+                            <button class="format-tool" data-command="link" title="Link  ⌘K" aria-label="Link">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.7 9.3a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.3 6.7a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/></svg>
+                            </button>
+                            <button class="format-tool tool-overflow" data-command="code" title="Inline code  ⌘⌥C" aria-label="Inline code">
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>
                             </button>
-                            <button class="format-tool" data-command="quote" title="Quote" aria-label="Quote">
+                            <button class="format-tool tool-overflow" data-command="quote" title="Quote" aria-label="Quote">
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5v9M6.5 5.5h7M6.5 8h7M6.5 10.5h4.5"/></svg>
                             </button>
                             <span class="tool-gap" aria-hidden="true"></span>
-                            <button class="format-tool" data-command="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">
+                            <button class="format-tool" data-command="insertUnorderedList" title="Bulleted list  ⌘⇧8" aria-label="Bulleted list">
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle class="fill" cx="3" cy="4.5" r=".9"/><circle class="fill" cx="3" cy="8" r=".9"/><circle class="fill" cx="3" cy="11.5" r=".9"/></svg>
                             </button>
-                            <button class="format-tool" data-command="insertOrderedList" title="Numbered list" aria-label="Numbered list">
+                            <button class="format-tool tool-overflow" data-command="insertOrderedList" title="Numbered list  ⌘⇧7" aria-label="Numbered list">
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M2.5 3.5l1-.5v3M2.4 9.6c.3-.6 1.6-.6 1.6.2 0 .6-1.6 1.2-1.6 1.7h1.7"/></svg>
                             </button>
-                            <button class="format-tool" data-command="insertHorizontalRule" title="Divider" aria-label="Divider">
-                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg>
+                            <button class="format-tool tool-task" data-command="taskList" title="Task list  ⌘⇧9" aria-label="Task list">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.8" width="4" height="4" rx=".8"/><path d="m2.2 11.4 1.3 1.3L6 10.2M8.5 4.8h5.5M8.5 11.4h5.5"/></svg>
+                            </button>
+                            <button class="format-tool format-menu-trigger" id="moreFormatButton" type="button" title="More formatting" aria-label="More formatting" aria-haspopup="menu" aria-expanded="false" aria-controls="moreFormatMenu">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><circle class="fill" cx="3.5" cy="8" r="1.1"/><circle class="fill" cx="8" cy="8" r="1.1"/><circle class="fill" cx="12.5" cy="8" r="1.1"/></svg>
                             </button>
                         </div>
                         <button class="pane-info rich-only" id="richHelpButton" type="button" aria-expanded="false" aria-controls="sourceGuard"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.4v3.8"/><circle class="fill" cx="8" cy="4.9" r=".9"/></svg><span class="sr-only">Formatted editing help</span></button>
@@ -227,14 +238,22 @@
         </div>
 
         <form class="link-popover" id="linkDialog" role="dialog" aria-modal="true" aria-labelledby="linkDialogTitle" hidden novalidate>
+            <div class="link-field" id="linkTextField" hidden>
+                <label class="link-title" for="linkTextInput">Text</label>
+                <input id="linkTextInput" type="text" autocomplete="off">
+            </div>
             <label class="link-title" id="linkDialogTitle" for="linkInput">Link address</label>
             <input id="linkInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com" aria-describedby="linkError">
             <p class="link-error" id="linkError" role="alert" hidden></p>
             <div class="link-actions">
+                <button type="button" class="link-button link-remove" id="linkRemove" hidden>Remove link</button>
                 <button type="button" class="link-button" id="linkCancel">Cancel</button>
-                <button type="submit" class="link-button is-primary" id="linkInsert">Insert</button>
+                <button type="submit" class="link-button is-primary" id="linkInsert">Add link</button>
             </div>
         </form>
+
+        <div class="format-menu" id="blockStyleMenu" role="menu" aria-label="Paragraph style" hidden></div>
+        <div class="format-menu" id="moreFormatMenu" role="menu" aria-label="More formatting" hidden></div>
 
         <div class="sr-status" id="statusMessage" role="status" aria-live="polite"></div>
     </div>
@@ -245,6 +264,7 @@
     <script src="appearance.js"></script>
     <script src="navigation.js"></script>
     <script src="reading-edit.js"></script>
+    <script src="rich-format.js"></script>
     <script src="recent-ui.js"></script>
     <script src="app.js"></script>
 </body>

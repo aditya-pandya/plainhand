@@ -3,27 +3,33 @@
 const SourcePreservation = (() => {
     const blockTags = new Set(['BLOCKQUOTE', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'OL', 'P', 'PRE', 'TABLE', 'UL']);
 
+    // Marked expands leading tabs to spaces. Map a raw token back to the
+    // original characters rather than using its normalized length.
+    function endOf(raw, source, offset) {
+        if (typeof raw !== 'string') return null;
+        for (let index = 0; index < raw.length;) {
+            if (source[offset] === raw[index]) {
+                offset += 1;
+                index += 1;
+            } else if (source[offset] === '\t' && raw.slice(index, index + 4) === '    ') {
+                offset += 1;
+                index += 4;
+            } else {
+                return null;
+            }
+        }
+        return offset;
+    }
+
     function split(source) {
         const blocks = [];
         let offset = 0;
         let gap = '';
-        // Marked expands leading tabs to spaces. Map the raw tokens back to the
-        // original characters rather than using their normalized lengths.
         for (const token of marked.lexer(source)) {
-            const raw = token.raw;
-            if (typeof raw !== 'string') return null;
             const start = offset;
-            for (let index = 0; index < raw.length;) {
-                if (source[offset] === raw[index]) {
-                    offset += 1;
-                    index += 1;
-                } else if (source[offset] === '\t' && raw.slice(index, index + 4) === '    ') {
-                    offset += 1;
-                    index += 4;
-                } else {
-                    return null;
-                }
-            }
+            // The lexer turns a single space at the end of the source into a line break.
+            offset = endOf(token.raw, source, start) ?? endOf(token.raw.replace(/\n$/, ''), source, start);
+            if (offset === null) return null;
             const original = source.slice(start, offset);
             if (token.type === 'space' || (token.type === 'html' && !original.replace(/<!--[\s\S]*?-->/g, '').trim())) {
                 gap += original;
@@ -34,7 +40,14 @@ const SourcePreservation = (() => {
             gap = tail;
         }
         if (!/^\s*$/.test(source.slice(offset))) return null;
-        return { blocks, trailing: gap + source.slice(offset) };
+        let trailing = gap + source.slice(offset);
+        // It also leaves out the space after an empty checkbox, without which it isn't a checkbox.
+        const last = blocks[blocks.length - 1];
+        if (last && /\[[ xX]\]$/.test(last.raw) && /^[ \t]/.test(trailing)) {
+            last.raw += trailing[0];
+            trailing = trailing.slice(1);
+        }
+        return { blocks, trailing };
     }
 
     function editorBlocks(root, convert, previous = [], verified = null) {
@@ -134,8 +147,115 @@ const SourcePreservation = (() => {
         return render(patched) === after ? patched : null;
     }
 
-    function preserve(checkpoint, root, convert, render) {
-        const previous = checkpoint.blocks;
+    // The source of each top-level item: its marker, its text and the space after it.
+    function listItems(source) {
+        const [list] = marked.lexer(source);
+        if (list?.type !== 'list') return null;
+        const items = [];
+        let offset = 0;
+        for (const { raw } of list.items) {
+            const end = endOf(raw, source, offset);
+            const parts = end === null ? null : source.slice(offset, end).match(/^( {0,3})([-+*]|(\d{1,9})([.)]))([\s\S]*?)(\s*)$/);
+            if (!parts) return null;
+            const [, indent, marker, number, delimiter, text, tail] = parts;
+            items.push({ indent, marker, number, delimiter, text, tail });
+            offset = end;
+        }
+        return source.slice(offset).trim() ? null : items;
+    }
+
+    // Splitting or joining lists leaves blocks with no source of their own. Items that were not
+    // edited keep theirs, and new ones take the marker the list was written with.
+    function listSource(lists) {
+        const known = lists.flatMap(list => {
+            const before = listItems(list.canonical);
+            const items = listItems(list.raw);
+            return before && before.length === items?.length ? items.map((item, index) => ({ ...item, canonical: before[index] })) : [];
+        });
+        let cursor = 0;
+        return (canonical, render) => {
+            const items = known.length ? listItems(canonical) : null;
+            if (!items) return null;
+            const source = items.map((item, index) => {
+                const matches = old => old.canonical.text === item.text;
+                let at = known.findIndex((old, position) => position >= cursor && matches(old));
+                if (at >= 0) cursor = at + 1;
+                else at = known.findIndex(matches);
+                const old = known[at];
+                const like = old || known[Math.min(cursor, known.length - 1)];
+                let marker = item.marker;
+                if (!item.number && !like.number) marker = like.marker;
+                else if (item.number && like.number) {
+                    // A list numbered 1. 1. 1. stays that way after its first item.
+                    const own = !old || !index || old.number === old.canonical.number;
+                    marker = (own ? item.number : old.number) + like.delimiter;
+                }
+                const tail = index === items.length - 1 ? '' : old?.tail || (item.tail.includes('\n') ? item.tail : '\n');
+                return (old?.indent || '') + marker + (old ? old.text : item.text) + tail;
+            }).join('');
+            return render(source) === canonical ? source : null;
+        };
+    }
+
+    // Browsers leave a new list inside the paragraph it was made from.
+    const listTag = block => {
+        const node = block.nodes[0];
+        const name = node.nodeName === 'P' && node.firstElementChild ? node.firstElementChild.nodeName : node.nodeName;
+        return /^[OU]L$/.test(name) ? name : '';
+    };
+
+    // Two lists in a row would read as one. Markdown keeps them apart when their markers differ.
+    // The marker changes on the list that was edited. An untouched one keeps its own in `written`
+    // and gets it back once the lists are apart again.
+    function separateLists(blocks, render) {
+        const markOf = item => item.delimiter || item.marker;
+        const isSame = (above, below) => {
+            if (!above || !below || !listTag(above) || listTag(above) !== listTag(below)) return false;
+            const [first, second] = [listItems(above.raw), listItems(below.raw)];
+            return Boolean(first && second) && markOf(first[first.length - 1]) === markOf(second[0]);
+        };
+        const isUntouched = block => block.old?.canonical === block.canonical;
+        const change = block => {
+            const items = listItems(block.raw);
+            const other = { '.': ')', ')': '.', '-': '*', '*': '-', '+': '-' }[markOf(items[0])];
+            const raw = items.map(item => item.indent + (item.number || '') + other + item.text + item.tail).join('');
+            if (render(raw) !== block.canonical) return false;
+            block.written = block.raw;
+            block.raw = raw;
+            return true;
+        };
+        for (let index = 1; index < blocks.length; index++) {
+            const [before, above, block] = [blocks[index - 2], blocks[index - 1], blocks[index]];
+            if (!isSame(above, block)) continue;
+            const raw = above.raw;
+            if (isUntouched(block) && !isUntouched(above) && change(above)) {
+                if (!isSame(before, above)) continue;
+                above.raw = raw;
+            }
+            change(block);
+        }
+    }
+
+    // Undo brings back blocks whose original spelling was replaced. Undo retraces the edits, so the
+    // block returns to the same place in the document.
+    const placeOf = (index, block) => `${index} ${block.canonical}`;
+
+    function remember(lost, index, block) {
+        const key = placeOf(index, block);
+        lost.length += key.length + block.raw.length - (lost.raws.has(key) ? key.length + lost.raws.get(key).length : 0);
+        lost.raws.delete(key);
+        lost.raws.set(key, block.raw);
+        for (const [oldest, raw] of lost.raws) {
+            if (lost.raws.size <= 300 && lost.length <= 2e6) break;
+            lost.raws.delete(oldest);
+            lost.length -= oldest.length + raw.length;
+        }
+    }
+
+    function preserve(checkpoint, root, convert, render, { history = false } = {}) {
+        // Code blocks can't hold a picture, so saving would lose it.
+        if (root.querySelector('pre img')) return null;
+        const previous = checkpoint.blocks.map(({ written, ...block }) => ({ ...block, raw: written ?? block.raw }));
         const next = editorBlocks(root, convert, previous);
         const unmatched = new Set(previous);
         const byNode = new Map(previous.flatMap(block => block.nodes.map(node => [node, block])));
@@ -171,11 +291,22 @@ const SourcePreservation = (() => {
                 block.old = matches[0];
             }
         }
-        for (const block of next) {
-            const old = block.old;
-            const exact = old?.canonical === block.canonical;
-            block.raw = exact ? old.raw : (old && patchBlock(old, block, render)) ?? block.canonical;
-        }
+        const kept = new Set(next.filter(block => block.old?.canonical === block.canonical).map(block => block.old));
+        const fromLists = listSource(previous.filter(block => !kept.has(block) && listTag(block)));
+        const lost = checkpoint.lost || { raws: new Map(), length: 0 };
+        next.forEach((block, index) => {
+            const { old } = block;
+            if (kept.has(old)) {
+                block.raw = old.raw;
+                return;
+            }
+            block.raw = history ? lost.raws.get(placeOf(index, block)) : undefined;
+            block.raw ??= (old && patchBlock(old, block, render)) ?? (listTag(block) ? fromLists(block.canonical, render) : null) ?? block.canonical;
+        });
+        separateLists(next, render);
+        previous.forEach((block, index) => {
+            if (!kept.has(block) && block.raw !== block.canonical) remember(lost, index, block);
+        });
         const leading = previous[0]?.gap ?? checkpoint.trailing;
         let trailing = previous.length ? checkpoint.trailing : '';
         next.forEach((block, index) => {
@@ -222,7 +353,7 @@ const SourcePreservation = (() => {
                 if (render(source) !== expected) return null;
             }
         }
-        return { source, blocks: next.map(({ old, ...block }) => block), trailing: next.length ? trailing : source };
+        return { source, blocks: next.map(({ old, ...block }) => block), trailing: next.length ? trailing : source, lost };
     }
 
     return { split, capture, preserve };

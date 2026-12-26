@@ -13,6 +13,7 @@ const appFiles = [
   'browser-files.js',
   'source-preservation.js',
   'reading-edit.js',
+  'rich-format.js',
   'navigation.js',
   'appearance.js',
   'recent-ui.js',

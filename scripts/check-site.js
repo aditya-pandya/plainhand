@@ -87,6 +87,7 @@ async function main() {
     'app/browser-files.js',
     'app/source-preservation.js',
     'app/reading-edit.js',
+    'app/rich-format.js',
     'app/navigation.js',
     'app/appearance.js',
     'app/recent-ui.js',
