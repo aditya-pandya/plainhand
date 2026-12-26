@@ -93,7 +93,7 @@
     }
     prevBlocks = next;
     out.replaceChildren(frag);
-    var words = (src.value.replace(/[#>*_`|\-\[\]()]/g, ' ').match(/[^\s]+/g) || []).length;
+    var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
   }
   var SAMPLE = src ? src.value : '';
@@ -129,6 +129,7 @@
     onView(demo, function () { demo.classList.add('in'); if (!handedOver) startTimer = setTimeout(typeSample, reduce.matches ? 0 : 650); }, { threshold: 0.35 });
     var srcTop = 0;
     var setView = function (reading) {
+      stopTyping(true); /* a screen reader can click without the pointer or focus events that normally do this */
       if (reading === !$('demoPage').hidden) return;
       if (reading) srcTop = src.scrollTop;
       $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;

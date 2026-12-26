@@ -73,7 +73,7 @@ async function main() {
       await wc.debugger.attach('1.3');
       await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false });
       await new Promise((resolve, reject) => { wc.once('did-finish-load', resolve); wc.reloadIgnoringCache(); setTimeout(() => reject(new Error('reload timed out')), 10000); });
-      await js(`document.fonts.ready`);
+      await js(`window.shifts = []; new PerformanceObserver(list => list.getEntries().forEach(e => shifts.push(e.value))).observe({ type: 'layout-shift', buffered: true }); document.fonts.ready.then(() => 1)`);
       for (let i = 0; i < 100 && !await js(`document.documentElement.classList.contains('ready')`); i++) await wait(30);
       assert.equal(await js(`document.documentElement.classList.contains('ready')`), true, 'site should initialize');
       // Let initial delayed autoplay start, then cancel it using the real slider.
@@ -100,6 +100,8 @@ async function main() {
         check(state.value === value && !/NaN|Infinity/.test(state.transform), label + ' invalid state at ' + value);
       }
       // The stylesheet reserves the hero's height before the script measures it.
+      const shift = await js(`shifts.reduce((a, b) => a + b, 0)`);
+      check(shift < .02, label + ' page moves while loading: ' + shift.toFixed(3));
       const [reserved, built] = await js(`(() => { const s = document.querySelector('#spread'), h = s.style.height;
         s.style.height = ''; const before = s.offsetHeight; s.style.height = h; return [before, s.offsetHeight]; })()`);
       check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
@@ -107,13 +109,14 @@ async function main() {
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
         const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
-        const start = shown(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
+        const start = shown(); read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
+        document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
         const page = shown(), text = document.querySelector('#demoOut h1').textContent, focus = document.activeElement.id;
         read.click(); document.getElementById('demoEdit').click();
-        return { start, page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
+        return { start, early, page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
       })()`);
-      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], page: ['demoPage'], text: 'One', focus: 'demoRead',
+      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       if (width === 1280) {
         await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
