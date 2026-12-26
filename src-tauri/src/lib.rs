@@ -836,6 +836,44 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
     }
 
+    /// The page reads these exact shapes in tauri-bridge.js.
+    #[test]
+    fn answers_keep_the_shape_the_page_reads() {
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        let json = |body: InvokeResponseBody| match body {
+            InvokeResponseBody::Json(text) => text,
+            _ => panic!("expected JSON"),
+        };
+        let folder = test_folder();
+        let note = folder.join("note.md");
+        fs::write(&note, "note").unwrap();
+        let state = DesktopBridgeState::default();
+        let file = read_supported_file(&note).unwrap();
+        remember_document(&state, &note, PathBuf::from(&file.target_path));
+        let save = |expected| save_opened_document(&state, &note, "new", Some(expected), false);
+        assert_eq!(
+            json(save("old").unwrap().body().unwrap()),
+            r#"["conflict","note"]"#
+        );
+        assert_eq!(
+            json(save("note").unwrap().body().unwrap()),
+            r#"["saved",null]"#
+        );
+        let pending = PendingOpen {
+            file: Some(file),
+            failed: true,
+        };
+        let text = json(pending.body().unwrap());
+        for part in [
+            r#"{"file":{"filePath":"#,
+            r#""targetPath":"#,
+            r#""failed":true"#,
+        ] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn image_type_requires_a_raster_signature() {
         assert_eq!(
