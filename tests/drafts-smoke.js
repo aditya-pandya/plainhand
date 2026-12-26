@@ -24,6 +24,11 @@ async function main() {
     return win;
   };
   const stored = win => win.run(`Object.keys(localStorage).filter(key => key.startsWith('plainhand.draft.')).map(key => JSON.parse(localStorage.getItem(key)).markdown).sort()`);
+  // Another tab's writing reaches this one a moment later.
+  const holds = async (win, expected, message) => {
+    for (let n = 0; n < 40 && JSON.stringify(await stored(win)) !== JSON.stringify(expected); n += 1) await pause(25);
+    assert.deepEqual(await stored(win), expected, message);
+  };
   const windows = [];
   try {
     // An earlier version's draft moves over, keeps its place, and leaves nothing behind.
@@ -39,7 +44,7 @@ async function main() {
     const second = await open(); windows.push(second);
     assert.equal(await second.text(), 'From the earlier version', 'a new tab shows the last draft');
     await second.type('Second tab'); await first.type('First tab');
-    assert.deepEqual(await stored(first), ['First tab', 'Second tab'], 'neither tab overwrites the other');
+    await holds(first, ['First tab', 'Second tab'], 'neither tab overwrites the other');
     assert.match(await second.run('elements.toast.textContent'), /separate draft/);
     await first.again(); await second.again();
     assert.deepEqual([await first.text(), await second.text()], ['First tab', 'Second tab'], 'each tab reloads its own');
@@ -47,11 +52,11 @@ async function main() {
 
     // Simultaneous writes.
     await Promise.all([first, second].map((win, index) => win.run(`for (let i = 0; i < 60; i += 1) { elements.markdownEditor.textContent = 'tab ${index} edit ' + i; syncFromMarkdown(); }`)));
-    assert.deepEqual(await stored(first), ['tab 0 edit 59', 'tab 1 edit 59']);
+    await holds(first, ['tab 0 edit 59', 'tab 1 edit 59']);
 
     // New in one tab, then the way back.
     await second.run('window.confirm = () => true; clearNow({ confirmNew: true });');
-    assert.deepEqual(await stored(first), ['tab 0 edit 59']); assert.equal(await first.text(), 'tab 0 edit 59');
+    await holds(first, ['tab 0 edit 59']); assert.equal(await first.text(), 'tab 0 edit 59');
     await second.again(); assert.equal(await second.text(), '', 'a blank tab stays blank');
     assert.equal(await second.run('elements.emptyDraftsButton.hidden'), false, 'an empty page offers saved drafts');
     await second.run('elements.emptyDraftsButton.click()'); await pause(150);
@@ -61,18 +66,18 @@ async function main() {
     first.destroy(); await pause(150);
     await second.run('renderSavedDrafts()'); rows = await row(); assert.deepEqual(rows[0].buttons, ['Open tab 0 edit 59', 'Delete tab 0 edit 59']);
     await second.run(`document.querySelector('.draft-item button:last-of-type').click()`); await pause(60);
-    assert.deepEqual(await stored(second), []); assert.equal(await second.run(`document.activeElement.textContent`), 'Undo');
-    await second.run(`document.activeElement.click()`); await pause(60); assert.deepEqual(await stored(second), ['tab 0 edit 59']);
+    await holds(second, []); assert.equal(await second.run(`document.activeElement.textContent`), 'Undo');
+    await second.run(`document.activeElement.click()`); await pause(60); await holds(second, ['tab 0 edit 59']);
     await second.run(`document.querySelector('.draft-item button').click()`); await pause(250);
     assert.equal(await second.text(), 'tab 0 edit 59'); assert.equal(await second.run('state.settingsOpen'), false);
-    await second.type('carried on'); assert.deepEqual(await stored(second), ['carried on'], 'a closed tab’s draft is continued, not copied');
+    await second.type('carried on'); await holds(second, ['carried on'], 'a closed tab’s draft is continued, not copied');
 
     // Cleared from another tab: say so, then save again on the next edit.
     const third = await open(); windows.push(third);
     await third.run('clearSavedData()'); await pause(150);
     assert.match(await second.hint(), /^Draft not saved/); assert.equal(await second.run('hasUnpersistedDocument()'), true);
-    assert.deepEqual(await stored(second), []);
-    await second.type('still here'); assert.deepEqual(await stored(second), ['still here']); assert.doesNotMatch(await second.hint(), /not saved/);
+    await holds(second, []);
+    await second.type('still here'); await holds(second, ['still here']); assert.doesNotMatch(await second.hint(), /not saved/);
     console.log('Drafts smoke test passed.');
   } finally { windows.forEach(win => { if (!win.isDestroyed()) win.destroy(); }); fs.rmSync(profile, { recursive: true, force: true }); }
 }
