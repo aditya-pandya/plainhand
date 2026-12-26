@@ -3392,7 +3392,7 @@ function insertRichContent({ html, text }) {
     }
     insertingRich = true; // the browser reports each step; save once at the end
     try {
-        if (html) document.execCommand('insertHTML', false, sanitizeHtml(html, { preserveStyles: true }));
+        if (html) window.PlainRichFormat.insertInline(sanitizeHtml(html, { preserveStyles: true }));
         else document.execCommand('insertText', false, text || '');
     } finally {
         insertingRich = false;
@@ -3647,10 +3647,17 @@ function takeLinkSelection() {
 }
 
 function imageAddress(value) {
-    const address = completeLinkAddress(value);
-    if (/^(#|(data|file|mailto):)/i.test(address)) return '';
-    // These would end the address early in Markdown.
-    return safeUrl(address, true).replace(/[\s()<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+    const typed = String(value || '').trim();
+    const isFileName = /^[^/:?#]+\.(png|jpe?g|gif|webp|avif|heic|tiff?|svg|bmp)$/i.test(typed);
+    const address = isFileName ? typed : completeLinkAddress(typed);
+    // A path from the top of the disk would only work on this machine.
+    if (/^(#|[/\\]|(data|file|mailto):)/i.test(address) || !safeUrl(address, true)) return '';
+    try {
+        // Spelled the way Markdown will read it back. Brackets would end the address early.
+        return encodeURI(address).replace(/%25(?=[0-9a-f]{2})/gi, '%').replace(/[()]/g, (bracket) => (bracket === '(' ? '%28' : '%29'));
+    } catch {
+        return ''; // half of a character
+    }
 }
 
 function submitImage() {
@@ -3669,7 +3676,7 @@ function submitImage() {
     selection.collapseToEnd();
     const { endContainer: text, endOffset: at } = range;
     const spaces = text.nodeType === Node.TEXT_NODE ? [text.data[at - 1], text.data[at]] : [];
-    document.execCommand('insertHTML', false, `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-new-image>`);
+    window.PlainRichFormat.insertInline(`<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-new-image>`);
     const image = elements.richEditor.querySelector('img[data-new-image]');
     image?.removeAttribute('data-new-image');
     // Browsers turn a space beside something they insert into one that doesn't break.
@@ -3705,7 +3712,7 @@ function submitLinkDialog() {
     if (!range) return;
     // Editing keeps the link's title and any bold or italic inside it.
     if (link) window.PlainRichFormat.rewriteTag(link, (copy) => copy.setAttribute('href', href));
-    else if (range.collapsed) document.execCommand('insertHTML', false, `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`);
+    else if (range.collapsed) window.PlainRichFormat.insertInline(`<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`);
     else document.execCommand('createLink', false, href);
     window.getSelection().collapseToEnd();
     syncFromRich();

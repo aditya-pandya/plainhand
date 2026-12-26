@@ -88,7 +88,8 @@ async function main() {
       await same(text);
     }
 
-    for (const [typed, wanted, href] of [[' http://a.b/c_d x', 'END http://a.b/c_d x', 'http://a.b/c_d'], [' (www.a.bc). x', 'END (www.a.bc). x', 'http://www.a.bc'], [' a_b@c.co, x', 'END a_b@c.co, x', 'mailto:a_b@c.co']]) {
+    for (const [typed, wanted, href] of [[' http://a.b/c_d x', 'END http://a.b/c_d x', 'http://a.b/c_d'], [' (www.a.bc). x', 'END (www.a.bc). x', 'http://www.a.bc'], [' a_b@c.co, x', 'END a_b@c.co, x', 'mailto:a_b@c.co'],
+      [' https://a.co/?a=1&b=2 x', 'END https://a.co/?a=1&b=2 x', 'https://a.co/?a=1&b=2'], [' https://a.co/café x', 'END https://a.co/café x', 'https://a.co/caf%C3%A9']]) {
       await open('END');
       await type(typed);
       assert.equal(await markdown(), wanted);
@@ -100,6 +101,48 @@ async function main() {
     await press('Enter');
     await type('x');
     assert.equal(await markdown(), 'END http://a.b\n\nx');
+    // Enter only looks at the line it was pressed in.
+    await open('http\\://a.b\n\nEND');
+    await js('getSelection().collapse(elements.richEditor.lastElementChild.firstChild, 0); 0');
+    await press('Enter');
+    await type('x');
+    assert.equal(await js('elements.richEditor.querySelectorAll("a").length'), 0);
+    assert.match(await markdown(), /^http\\:\/\/a\.b\n/);
+    // Something added to a line in a quote stays on that line.
+    await open('> aEND');
+    await type(' http://a.b x');
+    assert.equal(await markdown(), '> aEND http://a.b x');
+    const pasteBold = `(() => {
+      const data = new DataTransfer();
+      data.setData('text/html', '<i>zz</i>');
+      elements.richEditor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    })(); 0`;
+    for (const [text, want] of [['> aEND', '> aEND*zz*'], ['> **aEND b**', '> **aEND***zz* **b**']]) {
+      await open(text);
+      await js(pasteBold);
+      assert.equal(await markdown(), want);
+    }
+    await open('> aEND');
+    await js(`runEditorCommand('link'); elements.linkTextInput.value = 'L'; elements.linkInput.value = 'http://a.b'; submitLinkDialog(); 0`);
+    assert.equal(await markdown(), '> aEND[L](http://a.b)');
+    // Brackets that someone wrote around an address stay.
+    await open('END [http://a.b/c_d](http://a.b/c_d) two');
+    await js('getSelection().selectAllChildren(elements.richEditor.firstElementChild); runEditorCommand("bold"); 0');
+    assert.match(await markdown(), /\]\(http:\/\/a\.b\/c_d\)/);
+    // A very long word must not hold up the page.
+    const slow = await js(`(() => {
+      setDocumentFromMarkdown('a'.repeat(60000) + 'END');
+      elements.richEditor.focus();
+      const text = elements.richEditor.querySelector('p').firstChild;
+      getSelection().collapse(text, text.data.length);
+      const event = new InputEvent('input', { inputType: 'insertText', data: ' ', bubbles: true });
+      const start = performance.now();
+      text.data += '  ';
+      getSelection().collapse(text, text.data.length);
+      elements.richEditor.dispatchEvent(event);
+      return performance.now() - start;
+    })()`);
+    assert.ok(slow < 400, `a space after a long word took ${slow} ms`);
     await open('END', { flavor: 'CommonMark' });
     await type(' http://a.b x');
     assert.equal(await js('elements.richEditor.querySelectorAll("a").length'), 0);
@@ -113,6 +156,10 @@ async function main() {
       await undo('redo');
       assert.equal(await markdown(), wanted);
     }
+    await open('');
+    await type('http://a.b ');
+    await js('runEditorCommand("table"); 0');
+    assert.equal(await markdown(), `http://a.b\n\n${EMPTY}`);
     for (const [text, options] of [['END', { flavor: 'CommonMark' }], ['- END'], ['> END'], ['`END`\n\n```\nEND\n```'], [TABLE]]) {
       await open(text, options);
       if (text.includes('```')) await js('getSelection().collapse(elements.richEditor.querySelector("pre code"), 0)');
@@ -152,7 +199,8 @@ async function main() {
       await type(description);
       await press('Enter');
     };
-    for (const [address, description, wanted] of [['https://a.b/c.png', 'A cat', '![A cat](https://a.b/c.png)'], ['my cat (1).png', 'a [b]', '![a \\[b\\]](my%20cat%20%281%29.png)'], ['a.co/b.png', '', '![](https://a.co/b.png)']]) {
+    for (const [address, description, wanted] of [['https://a.b/c.png', 'A cat', '![A cat](https://a.b/c.png)'], ['my cat (1).png', 'a [b]', '![a \\[b\\]](my%20cat%20%281%29.png)'], ['a.co/b.png', '', '![](https://a.co/b.png)'],
+      ['icon@2x.png', '', '![](icon@2x.png)'], ['café.png', '', '![](caf%C3%A9.png)'], ['a\u202fPM.png', '', '![](a%E2%80%AFPM.png)'], ['a%20b 100%.png', '', '![](a%20b%20100%25.png)'], ['photo.avif', '', '![](photo.avif)']]) {
       await open('END two');
       await image(address, description);
       assert.equal(await markdown(), `END${wanted} two`);
@@ -163,7 +211,7 @@ async function main() {
     await open('END');
     await image('c.png', 'a \\d `e` <f> &amp; "g"');
     await same('marks in a description');
-    for (const address of ['', 'javascript:alert(1)', 'data:image/png;base64,AA', 'file:///a.png', '#a']) {
+    for (const address of ['', 'javascript:alert(1)', 'data:image/png;base64,AA', 'file:///a.png', '/Users/me/a.png', '//a.b/c.png', '#a']) {
       await open('END');
       await image(address, '');
       assert.deepEqual(await js('[state.markdown, elements.linkDialog.hidden, elements.linkError.hidden, document.activeElement.id]'), ['END', false, false, 'linkInput'], `no image from ${address}`);

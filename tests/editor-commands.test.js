@@ -48,6 +48,9 @@ test('taskList switches task formatting off while preserving checked item text a
 test('images, underline and fences work around selected text',()=>{
  const image=applyCommand('see cat now',4,7,'image'); assert.equal(image.markdown,'see ![cat](https://) now'); assert.equal(image.markdown.slice(image.selectionStart,image.selectionEnd),'https://');
  assert.equal(applyCommand('',0,0,'image').markdown,'![description](https://)');
+ assert.equal(applyCommand('hi] there',0,9,'image').markdown,'![hi\\] there](https://)');
+ assert.equal(applyCommand('a \\[b\\]\nc',0,9,'image').markdown,'![a \\[b\\] c](https://)');
+ assert.equal(applyCommand('one\n\ntwo',0,8,'image').markdown,'one\n\ntwo![description](https://)');
  const under=applyCommand('see cat',4,7,'underline'); assert.equal(under.markdown,'see <u>cat</u>'); assert.equal(applyCommand(under.markdown,under.selectionStart,under.selectionEnd,'underline').markdown,'see cat');
  const fence=applyCommand('one two three',4,7,'fencedCode'); assert.equal(fence.markdown,'one \n```\ntwo\n```\n three'); assert.equal(fence.markdown.slice(fence.selectionStart,fence.selectionEnd),'two');
  assert.equal(applyCommand('one',3,3,'fencedCode').markdown,'one\n```\ncode\n```');

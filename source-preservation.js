@@ -114,7 +114,9 @@ const SourcePreservation = (() => {
     // A link that shows its own address needs no brackets. One that was written with them keeps them.
     const bareLinks = (markdown, written = '') => markdown.replace(/\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
         const text = label.replace(/\\(.)/g, '$1');
-        return [text, `http://${text}`, `mailto:${text}`].includes(address) && !written.includes(link) ? text : link;
+        const spelled = text.replace(/[\u0080-\ud7ff\ue000-\uffff]|[\ud800-\udbff][\udc00-\udfff]/g, encodeURIComponent);
+        const isWritten = written.includes(`](${text})`) || written.includes(`](${address})`);
+        return !isWritten && [text, spelled, `http://${spelled}`, `mailto:${spelled}`].includes(address) ? text : link;
     });
 
     // Restrict a changed block to a single contiguous edit where the canonical
@@ -152,7 +154,7 @@ const SourcePreservation = (() => {
         }
         if (location < 0 || (!best && old.raw !== before)) return null;
         const patch = text => old.raw.slice(0, location) + text + old.raw.slice(location + removed.length);
-        const bare = bareLinks(added);
+        const bare = bareLinks(added, old.raw);
         if (bare !== added && render(patch(bare)) === after) return patch(bare);
         return render(patch(added)) === after ? patch(added) : null;
     }

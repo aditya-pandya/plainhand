@@ -738,7 +738,7 @@
         let [block] = topBlocks({ start: ctx.end, end: ctx.end });
         // On a new page the first line has no block of its own.
         while (block?.nextSibling && !isBlock(block) && !isBlock(block.nextSibling)) block = block.nextSibling;
-        if (block && !(emptyBlock(block) && /^(P|DIV)$/.test(block.nodeName))) {
+        if (block && !(/^(P|DIV)$/.test(block.nodeName) && emptyBlock(block))) {
             lineAfter(block);
             block = block.nextSibling;
         }
@@ -921,6 +921,63 @@
             exec('insertHTML', line);
         });
         if (!start && !after.toString()) window.getSelection().collapseToEnd();
+    }
+
+    // Browsers split a line in a quote in two around something inserted into it. Putting the whole
+    // line back in, with the new part in place, keeps it together.
+    function insertInline(html) {
+        const range = currentRange();
+        const added = document.createElement('div');
+        added.innerHTML = html;
+        const block = range && blockOf(range.startContainer);
+        const isLine = block && block.nodeName !== 'LI' && closest(block.parentNode, 'blockquote') && blockOf(range.endContainer) === block &&
+            /\S/.test(block.textContent) && !closest(range.startContainer, 'a, code') && !closest(range.endContainer, 'a, code') &&
+            !added.querySelector(`${BLOCK}, ul, ol, table, hr, br`);
+        if (!isLine) {
+            exec('insertHTML', html);
+            return;
+        }
+        const childAt = (node, offset) => {
+            if (node === block) return block.childNodes[Math.min(offset, block.childNodes.length - 1)];
+            while (node.parentNode !== block) node = node.parentNode;
+            return node;
+        };
+        const line = lineRange(childAt(range.startContainer, range.startOffset), childAt(range.endContainer, range.endOffset));
+        const copy = document.createElement('div');
+        copy.append(line.cloneContents());
+        const indexOf = (node) => Array.prototype.indexOf.call(node.parentNode.childNodes, node);
+        const inCopy = (node, offset) => {
+            if (node === block) return [copy, offset - line.startOffset];
+            const path = [];
+            for (let at = node; at !== block; at = at.parentNode) path.unshift(indexOf(at));
+            path[0] -= line.startOffset;
+            return [path.reduce((parent, index) => parent.childNodes[index], copy), offset];
+        };
+        const spot = document.createRange();
+        spot.setStart(...inCopy(range.startContainer, range.startOffset));
+        spot.setEnd(...inCopy(range.endContainer, range.endOffset));
+        const all = document.createRange();
+        all.selectNodeContents(added);
+        const text = textIn(all);
+        const before = textPlace(range.startContainer, range.startOffset).count;
+        spot.deleteContents();
+        // Bold or italics around it end before the new part and start again after it, as elsewhere.
+        let tag = spot.startContainer;
+        while (tag !== copy && tag.parentNode !== copy) tag = tag.parentNode;
+        if (tag.nodeType === Node.ELEMENT_NODE && tag !== copy) {
+            spot.setEndAfter(tag);
+            const rest = spot.extractContents();
+            spot.setStartAfter(tag);
+            spot.collapse(true);
+            [tag, rest.firstChild].forEach((node) => { if (node && !node.textContent && !node.querySelector('img')) node.remove(); });
+            spot.insertNode(rest);
+            spot.collapse(true);
+        }
+        spot.insertNode(all.extractContents());
+        selectRange(line);
+        exec('insertHTML', copy.innerHTML);
+        const end = findPlace({ count: before + text.replace(/\s/g, '').length, next: false, gap: text.match(/\s*$/)[0].length });
+        if (end) window.getSelection().collapse(...end);
     }
 
     function boldInHeading(ctx) {
@@ -1155,10 +1212,12 @@
         let text = caret.startContainer;
         let end = caret.startOffset;
         if (!isSpace) {
-            const walker = document.createTreeWalker(editor(), NodeFilter.SHOW_TEXT);
-            walker.currentNode = blockOf(text) === editor() ? text : blockOf(text);
-            text = walker.previousNode();
-            end = text?.data.length;
+            // Only the line that Enter was pressed in, which ends right before this one.
+            let line = blockOf(text);
+            while (line !== editor() && !line.previousSibling && line.nodeName !== 'LI' && line.parentNode !== editor()) line = line.parentNode;
+            text = line === editor() ? null : line.previousSibling;
+            while (text?.lastChild) text = text.lastChild;
+            end = text?.data?.length;
         }
         if (text?.nodeType !== Node.TEXT_NODE) return;
         const change = (isSpace && typedMark(text, end)) || typedAddress(text, end);
@@ -1216,7 +1275,8 @@
     // An address becomes a link once a space or a new line follows it, the same as when Markdown reads it.
     function typedAddress(text, end) {
         if (state.preferences.flavor !== 'GFM' || closest(text, 'a, code, pre')) return null;
-        const word = text.data.slice(0, end).match(/\S+[ \u00a0]?$/)?.[0] || '';
+        const recent = text.data.slice(Math.max(0, end - 2001), end);
+        const word = recent.slice(recent.slice(0, -1).search(/\S*$/));
         if (word.length > 2000 || !/:\/\/|www\.|@/i.test(word)) return null;
         let from = end - word.length;
         const token = marked.Lexer.lexInline(word).find((part) => {
@@ -1224,19 +1284,20 @@
             from += part.raw.length;
             return false;
         });
-        const href = token && token.text === token.raw && safeUrl(token.href);
-        if (!href) return null;
+        if (!token || /^[[<]/.test(token.raw)) return null;
+        // Take the address from the page this would be read back as, so both are spelled the same.
+        const page = document.createElement('div');
+        page.innerHTML = markdownToHtml(token.raw);
+        const link = page.querySelector('a[href]');
+        if (link?.textContent !== token.raw || !safeUrl(link.getAttribute('href'))) return null;
         return () => {
             const range = document.createRange();
             range.setStart(text, from);
             range.setEnd(text, end);
-            const link = document.createElement('a');
-            link.setAttribute('href', href);
-            link.textContent = token.raw;
             const tail = document.createElement('div');
             tail.textContent = range.toString().slice(token.raw.length);
             selectRange(range);
-            exec('insertHTML', link.outerHTML + tail.innerHTML);
+            insertInline(link.outerHTML + tail.innerHTML);
         };
     }
 
@@ -1542,5 +1603,5 @@
         render();
     }
 
-    window.PlainRichFormat = { init, run, render, range: currentRange, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag };
+    window.PlainRichFormat = { init, run, render, range: currentRange, running: () => running, menuOpen: () => Boolean(openMenu), closeMenu: close, rewriteTag, insertInline };
 }());
