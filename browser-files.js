@@ -84,14 +84,24 @@
         if (!document?.handle || !document.browserFile) return { unavailable: true };
         if (document.kind !== 'markdown' || !['md', 'markdown'].includes(extension(document.filePath))) return { unsupported: true, requiresSaveAs: true };
         await readablePermission(document.handle);
-        let current;
-        try { current = await readText(document.handle); }
-        catch (error) {
-          if (error?.name === 'NotFoundError' || error?.code === 'ENOENT') return { conflict: true, missing: true, requiresSaveAs: true };
-          throw error;
-        }
-        if (!force && current !== expectedContent) return { conflict: true };
+        const problem = async () => {
+          let current;
+          try { current = await readText(document.handle); }
+          catch (error) {
+            if (error?.name === 'NotFoundError' || error?.code === 'ENOENT') return { conflict: true, missing: true, requiresSaveAs: true };
+            throw error;
+          }
+          // Overwriting was agreed for the file as it is now, not for a later change.
+          if (force && agreed === null) agreed = current;
+          return current !== (force ? agreed : expectedContent) ? { conflict: true } : null;
+        };
+        let agreed = null;
+        const found = await problem();
+        if (found) return found;
         await createWritable(document.handle);
+        // The permission question can stay open while another program saves the file.
+        const changed = await problem();
+        if (changed) return changed;
         const saved = String(content ?? ''); await writeText(document.handle, saved);
         return { canceled: false, filePath: document.filePath, content: saved, expectedContent: saved };
       },

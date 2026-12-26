@@ -124,3 +124,14 @@ test('reference decoding happens once and literal normalized names keep percent,
   assert.equal((await api.openRelative({ basePath: 'root.md', href: '100%25real.md' })).content, 'percent');
   assert.equal((await api.openRelative({ basePath: 'root.md', href: 'caf%C3%A9.md' })).content, 'unicode');
 });
+test('a change made while the browser asks for permission is not overwritten', async () => {
+  const handle = fileHandle('note.md', 'base'); let answer = 'prompt', disk = 'base', asked = 0;
+  const { getFile } = handle; handle.getFile = async () => ({ ...(await getFile.call(handle)), text: async () => disk });
+  let written = 0; const { createWritable } = handle; handle.createWritable = async () => { written += 1; return createWritable.call(handle); };
+  handle.queryPermission = async ({ mode }) => (mode === 'read' ? 'granted' : answer);
+  handle.requestPermission = async () => { disk = `saved by another program ${asked += 1}`; answer = 'granted'; return answer; };
+  const api = create({ environment: { showOpenFilePicker: async () => [handle] } }); const opened = await api.openMarkdown();
+  assert.deepEqual(await api.save({ document: opened, content: 'mine' }), { conflict: true }); assert.equal(written, 0);
+  answer = 'prompt'; assert.deepEqual(await api.save({ document: opened, content: 'mine', force: true }), { conflict: true }, 'nor one made after agreeing to overwrite'); assert.equal(written, 0);
+  assert.equal((await api.save({ document: opened, content: 'mine', force: true })).content, 'mine'); assert.equal(written, 1);
+});

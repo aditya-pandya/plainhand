@@ -1126,7 +1126,8 @@ function renderStatusHint() {
     let label;
     if (state.fileConflict) {
         saveState = 'warning';
-        label = 'File changed outside Plainhand · Save to resolve';
+        label = state.fileConflict === 'moved' ? `File moved or removed · ${saveAsLabel()} to keep it`
+            : 'File changed outside Plainhand · Save to resolve';
     } else if (state.preferences.autoSave && state.recoveryWriteFailed && hasUnpersistedDocument()) {
         saveState = 'warning';
         label = 'Draft not saved · Save to keep your changes';
@@ -2572,9 +2573,10 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
     try {
         if (!saveAs && doc && state.currentFileKind === 'markdown' && !state.recoveredDocument) {
             let result = await browserFiles.save({ document: doc, content, expectedContent: state.lastDiskContent });
-            if (result?.conflict) {
+            // Asks again if the file changes once more before it is written.
+            while (result?.conflict) {
                 if (stale()) return true;
-                state.fileConflict = true;
+                state.fileConflict = result.missing ? 'moved' : true;
                 renderDocName();
                 renderStatusHint();
                 if (result.requiresSaveAs && !result.missing) {
@@ -2967,6 +2969,13 @@ async function readClipboard() {
     return { html: '', text: await navigator.clipboard.readText() };
 }
 
+/** Reading the clipboard can wait for permission. Tells whether the page is still as it was. */
+function samePageCheck() {
+    const page = () => [state.documentRevision, state.markdown, state.view, activeFormat()];
+    const before = page();
+    return () => page().every((value, index) => value === before[index]);
+}
+
 /** The toolbar's Paste does what ⌘V does. On a blank page the text is read as Markdown. */
 async function pasteAtCursor() {
     if (!state.markdown && !state.currentFileName) {
@@ -2975,12 +2984,12 @@ async function pasteAtCursor() {
     }
     if (blockRichMutation()) return;
     const range = window.PlainRichFormat?.range() || null;
-    const { documentRevision, markdown } = state;
+    const isSamePage = samePageCheck();
     let clip;
     try {
         clip = await readClipboard();
     } catch {
-        placeRichCaret(range);
+        if (isSamePage()) placeRichCaret(range);
         announce(`Press ${platformLabel('⌘')}V to paste here`);
         return;
     }
@@ -2988,8 +2997,7 @@ async function pasteAtCursor() {
         announce('Clipboard is empty');
         return;
     }
-    // Reading can wait for permission. The text may have moved on by then.
-    if (state.documentRevision !== documentRevision || state.markdown !== markdown || state.view !== 'edit' || activeFormat() !== 'rich') {
+    if (!isSamePage()) {
         announce('The text changed. Try pasting again');
         return;
     }
@@ -3013,10 +3021,15 @@ function placeRichCaret(range) {
 }
 
 async function replaceWithClipboard() {
+    const isSamePage = samePageCheck();
     try {
         const { html, text } = await readClipboard();
         if (!html && !text) {
             announce('Clipboard is empty');
+            return;
+        }
+        if (!isSamePage()) {
+            announce('The text changed. Try pasting again');
             return;
         }
         if (!confirmReplaceDocument('the clipboard')) return;
@@ -3041,7 +3054,7 @@ async function replaceWithClipboard() {
         else setDocumentFromMarkdown(text);
         focusActiveEditor();
     } catch {
-        focusActiveEditor();
+        if (isSamePage()) focusActiveEditor();
         announce(`Press ${platformLabel('⌘')}V to paste here`);
     }
 }
@@ -4432,10 +4445,11 @@ function matchingPosition(stored) {
 
 function loadBrowserDraft() {
     const contentKeys = [STORAGE_KEYS.draftSnapshot, STORAGE_KEYS.document, STORAGE_KEYS.oldContent, STORAGE_KEYS.legacyContent];
-    const oldKeys = [...contentKeys, STORAGE_KEYS.documentMeta, STORAGE_KEYS.readingPosition];
     try {
         // A tab still running the earlier version can write these again, so look every time.
-        if (contentKeys.some((key) => localStorage.getItem(key) !== null)) {
+        const stored = [...contentKeys, STORAGE_KEYS.documentMeta, STORAGE_KEYS.readingPosition]
+            .map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value !== null);
+        if (stored.some(([key]) => contentKeys.includes(key))) {
             const saved = readJsonStorage([STORAGE_KEYS.draftSnapshot]);
             const valid = saved?.version === 1 && typeof saved.markdown === 'string';
             const name = readJsonStorage([STORAGE_KEYS.documentMeta])?.name;
@@ -4443,14 +4457,14 @@ function loadBrowserDraft() {
             if (typeof old.positionId !== 'string' || !old.positionId) old.positionId = newPositionId();
             if (old.markdown || old.name) {
                 try {
-                    browserDrafts.importLegacy(old, readJsonStorage([STORAGE_KEYS.readingPosition]), oldKeys);
+                    browserDrafts.importLegacy(old, readJsonStorage([STORAGE_KEYS.readingPosition]), stored);
                 } catch (error) {
                     console.warn('Unable to move the earlier draft:', error);
                     browserDrafts.clear();
                     return old; // still shown, and still where it was
                 }
             } else {
-                oldKeys.forEach((key) => localStorage.removeItem(key));
+                stored.forEach(([key, value]) => { if (localStorage.getItem(key) === value) localStorage.removeItem(key); });
             }
         }
     } catch (error) {
@@ -4527,7 +4541,7 @@ function draftRow(item) {
     detail.textContent = [item.name && `Changes to ${item.name}`, draftDate.format(item.savedAt), item.open && 'Already open in another tab'].filter(Boolean).join(' · ');
     if (!item.open) {
         action('Open', `Open ${item.title}`, () => openSavedDraft(item.id));
-        action('Delete', `Delete ${item.title}`, () => deleteSavedDraft(item.id));
+        action('Delete', `Delete ${item.title}`, () => deleteSavedDraft(item));
     }
     return row;
 }
@@ -4553,25 +4567,26 @@ function focusDraft(id) {
     (row?.querySelector('button:last-of-type') || elements.savedDraftsHeading).focus();
 }
 
-function deleteSavedDraft(id) {
-    const item = browserDrafts.others().find((entry) => entry.id === id);
-    if (!item) return renderSavedDrafts();
+async function deleteSavedDraft(item) {
+    let undo;
     try {
-        deletedDrafts.set(id, { item, undo: browserDrafts.remove(id) });
+        undo = await browserDrafts.remove(item.id, item.savedAt);
     } catch (error) {
         announce('Could not delete this draft');
-        return undefined;
+        return;
     }
+    if (undo) deletedDrafts.set(item.id, { item, undo });
     renderSavedDrafts();
     renderEmptyDrafts();
-    focusDraft(id);
-    announce('Draft deleted', { toast: false });
-    return undefined;
+    focusDraft(item.id);
+    if (undo) announce('Draft deleted', { toast: false });
+    else announce('This draft was opened or changed in another tab, so it was kept');
 }
 
 function restoreDeletedDraft(id) {
+    let restored;
     try {
-        deletedDrafts.get(id)?.undo();
+        restored = deletedDrafts.get(id)?.undo();
     } catch (error) {
         announce('Could not bring this draft back · storage is full');
         return;
@@ -4579,7 +4594,7 @@ function restoreDeletedDraft(id) {
     deletedDrafts.delete(id);
     renderSavedDrafts();
     renderEmptyDrafts();
-    focusDraft(id);
+    focusDraft(restored);
     announce('Draft restored', { toast: false });
 }
 

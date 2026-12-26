@@ -37,6 +37,7 @@
   function create({ local, session, locks = null, now = Date.now, newId }) {
     let id = '';
     let owned = false;
+    let startedHere = false; // not copied from another tab, which only matters without locks
     let shown = null; // the stored draft this tab last read or wrote
     let turn = 0;
     let release = () => {};
@@ -84,6 +85,7 @@
       const mine = ++turn;
       id = draftId;
       shown = record;
+      startedHere = !record;
       owned = !record || (!locks && sameTab);
       release = () => {};
       if (!locks) return;
@@ -134,30 +136,37 @@
       remember(id);
       return { separate };
     }
-    /** New: forget this tab's own draft. A copy of another tab's draft is only let go. */
+    /**
+     * New: forget this tab's own draft. A copy of another tab's draft is only let go. Without locks a
+     * duplicated tab looks like the first one, so only a draft that this page started is removed.
+     */
     function clear() {
-      if (owned) { drop(id); shown = null; } else startNew();
+      const alone = locks || (startedHere && read(id)?.savedAt === shown?.savedAt);
+      if (owned && alone) { drop(id); shown = null; } else startNew();
       remember('');
     }
 
-    /** Bring over what an earlier version saved. The old copy goes only once the new one is stored. */
-    function importLegacy(record, position, keys) {
-      const old = keys.map(key => [key, local.getItem(key)]).filter(([, value]) => value !== null);
+    /**
+     * Bring over what an earlier version saved. `old` holds the stored values that `record` was read from.
+     * They go once the new copy is stored, unless a tab with the earlier version has saved again since.
+     */
+    function importLegacy(record, position, old) {
+      const removeOld = () => old.forEach(([key, value]) => { if (local.getItem(key) === value) local.removeItem(key); });
       const twin = list().find(item => sameContent(item.record, record));
       const draftId = twin?.id || newId();
       if (!twin) {
         const value = JSON.stringify({ ...record, version: 1, savedAt: stamp() });
         try { store(draftId, value); } catch {
           // There may only be room for one copy.
-          old.forEach(([key]) => local.removeItem(key));
+          removeOld();
           try { local.setItem(DRAFT + draftId, value); } catch (error) {
-            old.forEach(([key, previous]) => quietly(() => local.setItem(key, previous)));
+            old.forEach(([key, value]) => quietly(() => { if (local.getItem(key) === null) local.setItem(key, value); }));
             throw error;
           }
         }
         if (position) quietly(() => local.setItem(POSITION + draftId, JSON.stringify(position)));
       }
-      old.forEach(([key]) => local.removeItem(key));
+      removeOld();
       quietly(() => local.setItem(LAST, draftId));
       return draftId;
     }
@@ -199,10 +208,23 @@
         remember(draftId);
         return record;
       },
-      remove(draftId) {
-        const kept = [DRAFT + draftId, POSITION + draftId].map(key => [key, local.getItem(key)]);
-        drop(draftId);
-        return () => kept.forEach(([key, value]) => { if (value !== null) local.setItem(key, value); });
+      /**
+       * Delete a draft that was listed with this time. Returns how to undo it, or null when another tab
+       * has it open or has changed it since.
+       */
+      async remove(draftId, savedAt) {
+        const take = () => {
+          const record = read(draftId);
+          if (!record || (record.savedAt || 0) !== savedAt) return null;
+          const kept = [DRAFT, POSITION].map(prefix => [prefix, local.getItem(prefix + draftId)]).filter(([, value]) => value !== null);
+          drop(draftId);
+          return () => {
+            const target = read(draftId) ? newId() : draftId; // another tab may have saved under it again
+            kept.forEach(([prefix, value]) => local.setItem(prefix + target, value));
+            return target;
+          };
+        };
+        return locks ? locks.request(LOCK + draftId, { ifAvailable: true }, lock => (lock ? take() : null)) : take();
       },
       clearAll() {
         const keys = [];

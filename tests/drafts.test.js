@@ -26,13 +26,14 @@ function lockManager() {
     if (!queue?.length || queue[0].running) return;
     const entry = queue[0];
     entry.running = true;
-    Promise.resolve().then(entry.run).then(() => { queue.shift(); entry.done(); next(name); });
+    Promise.resolve().then(entry.run).then(result => { queue.shift(); entry.done(result); next(name); });
   };
   return {
-    request(name, { signal }, run) {
+    request(name, { signal, ifAvailable }, run) {
+      if (ifAvailable && queues.get(name)?.length) return Promise.resolve(run(null));
       return new Promise((done, fail) => {
         if (!queues.has(name)) queues.set(name, []);
-        const entry = { run, done, running: false };
+        const entry = { run: () => run({ name }), done, running: false };
         queues.get(name).push(entry);
         signal?.addEventListener('abort', () => {
           if (entry.running) return;
@@ -55,7 +56,7 @@ function browser({ limit, locks = lockManager() } = {}) {
     tab(session = storage()) {
       let close;
       const closed = new Promise(resolve => { close = resolve; });
-      const own = locks && { query: locks.query, request: (name, options, run) => locks.request(name, options, () => Promise.race([run(), closed])) };
+      const own = locks && { query: locks.query, request: (name, options, run) => locks.request(name, options, lock => Promise.race([run(lock), closed])) };
       const drafts = create({ local, session, locks: own, now: () => (clock += 1), newId: () => `d${ids += 1}` });
       return Object.assign(drafts, { session, close: async () => { close(); await tick(); await tick(); } });
     }
@@ -124,10 +125,41 @@ test('unique writing is listed, opened, deleted and restored', async () => {
   const second = b.tab(); second.load(); second.clear(); await tick(); second.write(file('from a file'));
   const third = b.tab(); third.load(); third.clear(); await tick(); await third.refreshOpen();
   assert.deepEqual(third.others().map(item => [item.title, item.open]), [['Shopping list', true]], 'unchanged file copies are not listed');
-  const [{ id }] = third.others();
-  const undo = third.remove(id); assert.equal(third.others().length, 0); undo(); assert.equal(third.others().length, 1);
+  const [{ id, savedAt }] = third.others();
+  assert.equal(await third.remove(id, savedAt), null, 'a draft open in another tab is not deleted');
+  assert.equal(third.others().length, 1);
   assert.equal(third.openDraft(id).markdown, '# Shopping *list*\n\neggs'); await tick();
   assert.equal(third.owned, false, 'still open in the first tab');
+});
+
+test('a closed draft can be deleted and brought back without touching newer writing', async () => {
+  for (const locks of [undefined, null]) {
+    const b = browser({ locks }), first = b.tab(); first.load(); await tick(); first.write(draft('old')); await first.close();
+    const blank = () => { const session = storage(); session.setItem('plainhand.tabDraft', ''); return session; };
+    const settings = b.tab(blank()); settings.load(); await tick();
+    const [{ id, savedAt }] = settings.others();
+    const undo = await settings.remove(id, savedAt); assert.deepEqual(texts(b), []);
+    assert.equal(undo(), id); assert.deepEqual(texts(b), ['old']);
+
+    // Changed since the list was drawn: kept.
+    const editor = b.tab(blank()); editor.load(); editor.openDraft(id); await tick(); await tick(); editor.write(draft('newer'));
+    if (locks === undefined) { assert.equal(editor.id, id); await editor.close(); assert.equal(await settings.remove(id, savedAt), null); assert.deepEqual(texts(b), ['newer']); }
+
+    // Deleted, saved again by another tab under the same name, then undone: both stay.
+    const now = settings.others().find(item => item.id === id), again = await settings.remove(id, now.savedAt);
+    b.local.setItem(`plainhand.draft.${id}`, JSON.stringify({ ...draft('typed after'), version: 1, savedAt: clock += 1 }));
+    const restored = again(); assert.notEqual(restored, id); assert.ok(texts(b).includes('typed after')); assert.equal(JSON.parse(b.local.getItem(`plainhand.draft.${restored}`)).savedAt, now.savedAt);
+  }
+});
+
+test('without locks, New in a duplicated tab leaves the first tab’s draft alone', () => {
+  const b = browser({ locks: null }), first = b.tab(); first.load(); first.write(draft('text'));
+  const copied = storage(); first.session.map.forEach((value, key) => copied.map.set(key, value));
+  const duplicate = b.tab(copied); duplicate.load();
+  first.write(draft('text, and more')); duplicate.clear();
+  assert.deepEqual(texts(b), ['text, and more']);
+  duplicate.write(draft('something else')); assert.deepEqual(texts(b), ['something else', 'text, and more']);
+  first.clear(); assert.deepEqual(texts(b), ['something else'], 'a draft started here is still forgotten');
 });
 
 test('a full browser drops unchanged file copies, never unique writing', async () => {
@@ -143,19 +175,24 @@ test('a full browser drops unchanged file copies, never unique writing', async (
 });
 
 test('an earlier version’s draft moves over once, even with room for one copy', async () => {
+  const stored = (b, ...keys) => keys.map(key => [key, b.local.getItem(key)]);
   for (const tight of [false, true]) {
     const b = browser();
     const old = draft('old text '.repeat(40)); b.local.setItem('inkdown.draftSnapshot', JSON.stringify(old)); b.local.setItem('inkdown.doc', old.markdown);
     if (tight) b.local.limit = 1200;
-    const tab = b.tab(); tab.importLegacy(old, { version: 1, positionId: 'p' }, ['inkdown.draftSnapshot', 'inkdown.doc']);
+    const tab = b.tab(); tab.importLegacy(old, { version: 1, positionId: 'p' }, stored(b, 'inkdown.draftSnapshot', 'inkdown.doc'));
     assert.equal(b.local.getItem('inkdown.draftSnapshot'), null); assert.equal(b.local.getItem('inkdown.doc'), null);
     assert.equal(tab.load().markdown, old.markdown); assert.equal(tab.loadPosition().positionId, 'p');
-    b.local.setItem('inkdown.draftSnapshot', JSON.stringify(old)); tab.importLegacy(old, null, ['inkdown.draftSnapshot']);
+    b.local.setItem('inkdown.draftSnapshot', JSON.stringify(old)); tab.importLegacy(old, null, stored(b, 'inkdown.draftSnapshot'));
     assert.equal(texts(b).length, 1, 'the same text is not added twice');
   }
   const b = browser(); b.local.setItem('inkdown.doc', 'x'.repeat(200)); b.local.limit = 260;
-  assert.throws(() => b.tab().importLegacy(draft('x'.repeat(200)), null, ['inkdown.doc']));
+  assert.throws(() => b.tab().importLegacy(draft('x'.repeat(200)), null, stored(b, 'inkdown.doc')));
   assert.equal(b.local.getItem('inkdown.doc').length, 200, 'nothing is lost when it does not fit');
+  // A tab with the earlier version saves again while its draft is being moved.
+  const busy = browser(); busy.local.setItem('inkdown.doc', 'first'); const read = stored(busy, 'inkdown.doc');
+  busy.local.setItem('inkdown.doc', 'first and more'); busy.tab().importLegacy(draft('first'), null, read);
+  assert.deepEqual(texts(busy), ['first']); assert.equal(busy.local.getItem('inkdown.doc'), 'first and more', 'newer writing waits for the next visit');
 });
 
 test('clearing everything is noticed by other tabs, and typing saves again', async () => {
