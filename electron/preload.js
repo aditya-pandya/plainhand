@@ -3,6 +3,7 @@ let lastNeedsPrompt = null;
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   isElectron: true,
+  appVersion: process.argv.find(arg => arg.startsWith('--plainhand-version='))?.split('=')[1],
   listRecentFiles: () => ipcRenderer.invoke('desktop:list-recent-files'),
   openRecentFile: (id) => ipcRenderer.invoke('desktop:open-recent-file', id),
   clearRecentFiles: () => ipcRenderer.invoke('desktop:clear-recent-files'),

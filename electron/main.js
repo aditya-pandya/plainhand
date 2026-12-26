@@ -234,6 +234,7 @@ function createMainWindow() {
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [`--plainhand-version=${pkg.version}`],
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,

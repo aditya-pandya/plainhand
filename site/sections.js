@@ -55,7 +55,7 @@
   }
 
   /* ---------- 01: live demo ---------- */
-  var demo = $('demo'), src = $('demoSrc'), out = $('demoOut'), body = $('demoBody');
+  var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
@@ -93,7 +93,7 @@
     }
     prevBlocks = next;
     out.replaceChildren(frag);
-    var words = (src.value.replace(/[#>*_`|\-\[\]()]/g, ' ').match(/[^\s]+/g) || []).length;
+    var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
   }
   var SAMPLE = src ? src.value : '';
@@ -127,35 +127,27 @@
     src.addEventListener('input', function () { render(true); });
     ['pointerdown', 'keydown', 'focusin'].forEach(function (t) { demo.addEventListener(t, function () { stopTyping(true); }); });
     onView(demo, function () { demo.classList.add('in'); if (!handedOver) startTimer = setTimeout(typeSample, reduce.matches ? 0 : 650); }, { threshold: 0.35 });
+    var srcTop = 0;
     var setView = function (reading) {
-      body.classList.toggle('reading', reading);
+      stopTyping(true); /* a screen reader can click without the pointer or focus events that normally do this */
+      if (reading === !$('demoPage').hidden) return;
+      if (reading) srcTop = src.scrollTop;
+      $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;
+      if (!reading) src.scrollTop = srcTop;
       btnEdit.parentElement.classList.toggle('reading', reading);
       btnEdit.classList.toggle('on', !reading); btnRead.classList.toggle('on', reading);
       btnEdit.setAttribute('aria-pressed', String(!reading)); btnRead.setAttribute('aria-pressed', String(reading));
-      src.tabIndex = reading ? -1 : 0;
     };
     btnEdit.addEventListener('click', function () { setView(false); });
     btnRead.addEventListener('click', function () { setView(true); });
   }
 
-  /* ---------- 02: keycaps press for the real shortcut, and as each row crosses the middle ---------- */
+  /* ---------- 02: keycaps press as each row crosses the middle ---------- */
   var rows = Array.prototype.slice.call(document.querySelectorAll('.verbs li'));
   function press(li) {
     li.classList.remove('press'); void li.offsetWidth; li.classList.add('press');
     setTimeout(function () { li.classList.remove('press'); }, 180);
   }
-  document.addEventListener('keydown', function (e) {
-    if (e.repeat) return;
-    var mod = IS_MAC ? e.metaKey : e.ctrlKey;
-    if (!mod || e.target === src) return;
-    var k = (e.key || '').toLowerCase();
-    var combo = 'mod+' + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + (e.code && /^Key/.test(e.code) ? e.code.slice(3).toLowerCase() : k);
-    rows.forEach(function (li) {
-      if (li.getAttribute('data-keys') !== combo) return;
-      press(li);
-      if (combo === 'mod+s') e.preventDefault(); /* a "save page" dialog helps nobody here */
-    });
-  });
   if (!reduce.matches && 'IntersectionObserver' in window) {
     var cio = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) { if (e.isIntersecting) press(e.target); });

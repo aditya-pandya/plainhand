@@ -41,6 +41,42 @@ async function main() {
   try {
     await win.loadFile(path.join(repoRoot, 'index.html'));
 
+    for (const width of [320, 390, 639, 640, 719, 720]) {
+      win.setContentSize(width, 568);
+      await evaluate(win, 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+      const checks = await evaluate(win, `(() => {
+        state.preferences.autoSave = false;
+        state.currentFileName = 'An unusually long filename for a small phone.md';
+        state.lastSavedMarkdown = state.markdown = '# Original';
+        const read = () => {
+          renderDocName();
+          renderStatusHint();
+          const hint = document.getElementById('hintText');
+          return [hint.dataset.state, hint.clientWidth > 0 && hint.scrollWidth <= hint.clientWidth &&
+            hint.getBoundingClientRect().bottom <= innerHeight, hint.textContent];
+        };
+        const states = [read()];
+        state.markdown += ' changed';
+        states.push(read());
+        state.preferences.autoSave = true;
+        states.push(read());
+        const toast = document.getElementById('toast');
+        toast.textContent = 'Downloaded ' + state.currentFileName;
+        toast.hidden = false;
+        const toastBox = toast.getBoundingClientRect();
+        if (toastBox.bottom > document.querySelector('.statusbar').getBoundingClientRect().top ||
+            toastBox.left < 0 || toastBox.right > innerWidth) throw Error('Toast covers status or clips');
+        toast.hidden = true;
+        state.recoveryWriteFailed = true;
+        states.push(read());
+        return states;
+      })()`);
+      assert.deepEqual(checks.map(check => check[0]), ['off', 'unsaved', 'unsaved', 'warning']);
+      assert.match(checks[2][2], /Draft saved on this device/);
+      assert.ok(checks.every(check => check[1]), 'Status must remain visible at ' + width + 'px');
+      await evaluate(win, 'state.recoveryWriteFailed = false; state.currentFileName = state.markdown = state.lastSavedMarkdown = ""; renderDocName(); renderStatusHint(); true');
+    }
+    win.setContentSize(1200, 900);
     const initial = await evaluate(win, `({ mode: document.documentElement.dataset.mode,
       palette: document.documentElement.dataset.palette, appearance: state.preferences.appearance,
       size: getComputedStyle(document.getElementById('app')).getPropertyValue('--document-text-size').trim() })`);
