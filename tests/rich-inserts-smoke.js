@@ -122,15 +122,32 @@ async function main() {
       await js(pasteBold);
       assert.equal(await markdown(), want);
     }
+    // The next letter goes right behind it, also below another line and before more text.
+    for (const lines of ['> one\n> two', '> one  \n> two']) {
+      await open(lines);
+      await js(`(() => {
+        const walker = document.createTreeWalker(elements.richEditor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode() && !walker.currentNode.data.includes('two'));
+        getSelection().collapse(walker.currentNode, walker.currentNode.data.indexOf('two') + 1);
+      })()`);
+      await js(pasteBold);
+      await type('x');
+      assert.equal(await js('elements.richEditor.textContent.replace(/\\s/g, "")'), 'onetzzxwo');
+      assert.equal(await js('elements.richEditor.querySelectorAll("p").length'), 1);
+    }
     await open('> aEND');
     await js(`runEditorCommand('link'); elements.linkTextInput.value = 'L'; elements.linkInput.value = 'http://a.b'; submitLinkDialog(); 0`);
     assert.equal(await markdown(), '> aEND[L](http://a.b)');
     // Brackets that someone wrote around an address stay.
-    for (const written of ['(http://a.b/c_d)', '(<http://a.b/c_d>)']) {
-      await open(`END [http://a.b/c_d]${written} two`);
+    for (const written of ['[http://a.b/c_d](http://a.b/c_d)', '[http://a.b/c_d](<http://a.b/c_d>)', '[http://a.b?a=1&amp;b_d](http://a.b?a=1&b_d)']) {
+      await open(`END ${written} two`);
       await js('getSelection().selectAllChildren(elements.richEditor.firstElementChild); runEditorCommand("bold"); 0');
-      assert.match(await markdown(), /\]\(http:\/\/a\.b\/c_d\)/);
+      assert.match(await markdown(), /\]\(http:\/\/a\.b.*_d\)/);
     }
+    // A picture described by its own address stays a picture.
+    await open('END ![http://a.b/c.png](http://a.b/c.png) two');
+    await js('getSelection().selectAllChildren(elements.richEditor.firstElementChild); runEditorCommand("bold"); 0');
+    assert.match(await markdown(), /!\[http:\/\/a\.b\/c\.png\]\(http:\/\/a\.b\/c\.png\)/);
     // A very long word must not hold up the page.
     const slow = await js(`(() => {
       setDocumentFromMarkdown('a'.repeat(60000) + 'END');
@@ -202,7 +219,7 @@ async function main() {
       await press('Enter');
     };
     for (const [address, description, wanted] of [['https://a.b/c.png', 'A cat', '![A cat](https://a.b/c.png)'], ['my cat (1).png', 'a [b]', '![a \\[b\\]](my%20cat%20%281%29.png)'], ['a.co/b.png', '', '![](https://a.co/b.png)'],
-      ['icon@2x.png', '', '![](icon@2x.png)'], ['café.png', '', '![](caf%C3%A9.png)'], ['a\u202fPM.png', '', '![](a%E2%80%AFPM.png)'], ['a%20b 100%.png', '', '![](a%20b%20100%25.png)'], ['photo.avif', '', '![](photo.avif)'], ['100%beach.png', '', '![](100%25beach.png)']]) {
+      ['icon@2x.png', '', '![](icon@2x.png)'], ['café.png', '', '![](caf%C3%A9.png)'], ['a\u202fPM.png', '', '![](a%E2%80%AFPM.png)'], ['a%20b 100%.png', '', '![](a%20b%20100%25.png)'], ['photo.avif', '', '![](photo.avif)'], ['100%beach.png', '', '![](100%25beach.png)'], ['my%20photo%beach.png', '', '![](my%20photo%25beach.png)'], ['a&copy;.png', '', '![](a%26copy;.png)']]) {
       await open('END two');
       await image(address, description);
       assert.equal(await markdown(), `END${wanted} two`);

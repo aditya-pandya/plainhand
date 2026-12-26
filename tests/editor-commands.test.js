@@ -50,7 +50,8 @@ test('images, underline and fences work around selected text',()=>{
  assert.equal(applyCommand('',0,0,'image').markdown,'![description](https://)');
  assert.equal(applyCommand('hi] there',0,9,'image').markdown,'![hi\\] there](https://)');
  assert.equal(applyCommand('a \\[b\\]\nc',0,9,'image').markdown,'![a \\[b\\] c](https://)');
- assert.equal(applyCommand('end\\',0,4,'image').markdown,'![end\\\\](https://)');
+ assert.equal(applyCommand('end\\',0,4,'image').markdown,'![end&#92;](https://)');
+ assert.equal(applyCommand('a cat b',1,6,'image').markdown,'a ![cat](https://) b');
  const start=performance.now();applyCommand(' '.repeat(200000)+'z',0,200001,'image');assert.ok(performance.now()-start<300);
  assert.equal(applyCommand('one\n\ntwo',0,8,'image').markdown,'one\n\ntwo![description](https://)');
  const under=applyCommand('see cat',4,7,'underline'); assert.equal(under.markdown,'see <u>cat</u>'); assert.equal(applyCommand(under.markdown,under.selectionStart,under.selectionEnd,'underline').markdown,'see cat');

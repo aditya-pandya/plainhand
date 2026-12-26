@@ -3654,10 +3654,11 @@ function imageAddress(value) {
     if (/^(#|[/\\]|(data|file|mailto):)/i.test(address) || !safeUrl(address, true)) return '';
     try {
         // Spelled the way Markdown will read it back. Brackets would end the address early.
-        const encoded = encodeURI(address);
-        let kept = encoded.replace(/%25(?=[0-9a-f]{2})/gi, '%');
-        try { decodeURIComponent(kept); } catch { kept = encoded; } // the % is part of the name
-        return safeUrl(kept.replace(/[()]/g, (bracket) => (bracket === '(' ? '%28' : '%29')), true);
+        const encoded = encodeURI(address).replace(/(?:%25[0-9a-f]{2})+/gi, (codes) => {
+            const kept = codes.replace(/%25/g, '%');
+            try { decodeURIComponent(kept); return kept; } catch { return codes; } // the % is part of the name
+        });
+        return safeUrl(encoded.replace(/&(?=#?\w+;)/g, '%26').replace(/[()]/g, (bracket) => (bracket === '(' ? '%28' : '%29')), true);
     } catch {
         return ''; // half of a character
     }

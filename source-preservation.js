@@ -114,11 +114,14 @@ const SourcePreservation = (() => {
     // A link that shows its own address needs no brackets. One that was written with them keeps them.
     const bareLinks = (markdown, source = '') => {
         const plain = (label) => label.replace(/\\(.)/g, '$1');
-        const written = new Set(Array.from(source.matchAll(/\[((?:\\.|[^\\[\]\s])+)\]\([ \t]*<?([^()<>\s]+)/g), ([, label, address]) => `${plain(label)} ${address}`));
-        return markdown.replace(/\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
+        const key = (label, address) => `${plain(label)} ${address}`.replace(/&amp;/g, '&');
+        // An escaped bracket starts no link, and a picture is no link. Both are matched to step over them.
+        const written = new Set(Array.from(source.matchAll(/\\.|!?\[((?:\\.|[^\\[\]\s])+)\]\([ \t]*<?([^()<>\s]+)/g), ([, label, address]) => label && key(label, address)));
+        return markdown.replace(/\\.|!?\[((?:\\.|[^\\[\]\s])+)\]\(([^()\s]+)\)/g, (link, label, address) => {
+            if (link[0] !== '[') return link;
             const text = plain(label);
             const spelled = text.replace(/[\u0080-\ud7ff\ue000-\uffff]|[\ud800-\udbff][\udc00-\udfff]/g, encodeURIComponent);
-            const isWritten = written.has(`${text} ${text}`) || written.has(`${text} ${address}`);
+            const isWritten = written.has(key(label, text)) || written.has(key(label, address));
             return !isWritten && [text, spelled, `http://${spelled}`, `mailto:${spelled}`].includes(address) ? text : link;
         });
     };

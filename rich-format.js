@@ -973,22 +973,27 @@
         all.selectNodeContents(added);
         spot.insertNode(all.extractContents());
         spot.setStart(copy, 0);
-        let left = textIn(spot).length;
+        let left = textIn(spot).trimStart().length;
         selectRange(line);
         exec('insertHTML', copy.innerHTML);
-        // The caret goes right behind the new part, counted from the start of the line.
+        // The caret goes right behind the new part, counted from the first character on the line.
+        // Browsers can drop spaces in front of it, such as the one behind a checkbox.
+        let skip = true;
         const walker = document.createTreeWalker(blockOf(window.getSelection().anchorNode), NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         while (walker.nextNode()) {
             const node = walker.currentNode;
-            const size = node.nodeName === 'IMG' ? 1 : node.data?.length || 0;
-            if (!size) continue;
+            const from = skip && node.data ? node.data.search(/\S/) : 0;
+            const size = node.nodeName === 'IMG' ? 1 : (node.data?.length || 0) - from;
+            if (!size || from < 0) continue;
+            skip = false;
             if (left > size) {
                 left -= size;
                 continue;
             }
             const range = document.createRange();
-            if (node.nodeName === 'IMG') range.setStartAfter(node);
-            else range.setStart(node, left);
+            if (node.nodeName !== 'IMG') range.setStart(node, from + left);
+            else if (left) range.setStartAfter(node);
+            else range.setStartBefore(node);
             range.collapse(true);
             selectRange(range);
             return;
