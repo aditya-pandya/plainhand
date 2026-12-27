@@ -2460,6 +2460,10 @@ kbd {
         .empty-state { max-height: 100%; overflow-y: auto; }
         .source-guard { min-height: 0; overflow-y: auto; }
     }
+    /* Swipes pass through the drawing and the title, so on a short screen the buttons come first. */
+    @media (max-width: 639px) and (max-height: 420px) and (pointer: coarse) {
+        .empty-mark, .empty-title { display: none; }
+    }
 }
 
 @media (max-width: 919px) {

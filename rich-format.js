@@ -1604,7 +1604,8 @@
         else if (event.key === 'ArrowDown') { stop(); focusItem(menu, index + 1); }
         else if (event.key === 'ArrowUp') { stop(); focusItem(menu, index < 0 ? -1 : index - 1); }
         else if (index < 0) {
-            letGo(menu);
+            // Moving on from the selection needs it back. Anything typed goes to the caret.
+            if (!/^(Arrow|Home|End|Page)/.test(event.key)) letGo(menu);
             close({ restore: false });
         }
         else if (event.key === 'Home') { stop(); focusItem(menu, 0); }
@@ -1651,7 +1652,10 @@
         // where that goes, so leave what was typed alone.
         document.addEventListener('beforeinput', () => { waiting = null; }, true);
         // Dictation and swiped words come without a key press too.
-        ['beforeinput', 'compositionstart'].forEach((type) => editor().addEventListener(type, () => letGo(openMenu) && close({ restore: false }), true));
+        ['beforeinput', 'compositionstart'].forEach((type) => editor().addEventListener(type, () => {
+            letGo(openMenu);
+            close({ restore: false });
+        }, true));
         document.addEventListener('keydown', onMenuKeydown, true);
         const dismiss = (event) => {
             if (openMenu && !openMenu.panel.contains(event.target) && !openMenu.trigger.contains(event.target)) close({ restore: false });

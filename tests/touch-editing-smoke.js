@@ -86,6 +86,12 @@ async function main() {
   assert.deepEqual(await now(), { markdown: 'Shopping list\n\nSecond line', selected: 'Shopping', menu: false, kept: false }, 'Escape brings the selection back');
   assert.ok(await js(`getSelection().focusOffset < getSelection().anchorOffset`), 'the selection still runs backwards');
 
+  await js(`(() => { const s = getSelection(); const node = s.anchorNode; s.setBaseAndExtent(node, 0, node, 4); })()`);
+  await tap('#blockStyleButton');
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, modifiers: 8 });
+  await pause(100);
+  assert.deepEqual(await now(), { markdown: 'Shopping list\n\nSecond line', selected: 'Shopp', menu: false, kept: false }, 'Shift and an arrow extend the selection the menu was opened with');
+
   // Dictated text comes without a key press. A typed letter comes with one.
   for (const typed of ['dictated', 'key']) {
     await open('Shopping list\n\nSecond line', 'Shopping');
@@ -95,6 +101,12 @@ async function main() {
     await pause(100);
     assert.deepEqual(await now(), { markdown: 'Shoppingx list\n\nSecond line', selected: '', menu: false, kept: false }, `${typed} text goes to the caret and replaces nothing`);
   }
+
+  await js(`getSelection().collapse(elements.richEditor.querySelector('p').firstChild, 8)`);
+  await tap('#blockStyleButton');
+  await cdp('Input.insertText', { text: 'x' });
+  await pause(100);
+  assert.equal((await now()).menu, false, 'dictated text closes the menu without a selection too');
 
   // A word low on the screen stays selected when the keyboard opens.
   await screen(677);
@@ -112,6 +124,9 @@ async function main() {
   await js(`setDocumentFromMarkdown(''); document.activeElement.blur()`);
   await pause(300);
   assert.ok(await uncovered(), 'the empty page leaves the tools free');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 568, height: 280, deviceScaleFactor: 1, mobile: true });
+  await pause(200);
+  assert.ok(await js(`(() => { const r = elements.emptyPasteButton.getBoundingClientRect(); return elements.emptyPasteButton.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); })()`), 'the buttons of the empty page can be reached');
   await screen(300);
   await js(`setDocumentFromMarkdown('---\\ntitle: a\\n---\\n\\n<!-- b -->\\n\\nText\\n\\n[c]: http://d.e'); setEditFormat('rich'); showSourceGuard('warning')`);
   await pause(300);
