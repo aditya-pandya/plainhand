@@ -1517,6 +1517,9 @@
     // The selection steps aside until the menu closes. A highlight shows what is still meant.
     function setAside(menu) {
         if (!menu.range || menu.range.collapsed || document.activeElement !== editor()) return;
+        const selection = window.getSelection();
+        const { startContainer, startOffset } = menu.range;
+        menu.backward = selection.focusNode === startContainer && selection.focusOffset === startOffset;
         menu.aside = true;
         if (window.CSS?.highlights && window.Highlight) window.CSS.highlights.set('plainhand-kept', new window.Highlight(menu.range));
         const caret = menu.range.cloneRange();
@@ -1524,12 +1527,21 @@
         selectRange(caret);
     }
 
-    function bringBack(menu) {
-        if (!menu.aside) return;
+    // Text that arrives while the menu is open goes to the caret. It must not replace what was selected.
+    function letGo(menu) {
+        if (!menu?.aside) return false;
         menu.aside = false;
         window.CSS?.highlights?.delete('plainhand-kept');
-        const { range, revision } = menu;
-        if (document.activeElement === editor() && revision === state.documentRevision && editor().contains(range.startContainer) && editor().contains(range.endContainer)) selectRange(range);
+        return true;
+    }
+
+    function bringBack(menu, hadFocus) {
+        if (!letGo(menu)) return;
+        const { range, revision, backward } = menu;
+        if (!hadFocus && document.activeElement !== editor()) return;
+        if (revision !== state.documentRevision || !editor().contains(range.startContainer) || !editor().contains(range.endContainer)) return;
+        if (backward) window.getSelection().setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset);
+        else selectRange(range);
     }
 
     function show(menu, { keyboard = false, last = false, touch = false } = {}) {
@@ -1558,7 +1570,7 @@
         openMenu = null;
         menu.panel.hidden = true;
         menu.trigger.setAttribute('aria-expanded', 'false');
-        bringBack(menu);
+        bringBack(menu, hadFocus);
         if (restore && hadFocus) menu.trigger.focus({ preventScroll: true });
     }
 
@@ -1591,7 +1603,10 @@
         else if (event.key === 'Escape') { stop(); close(); }
         else if (event.key === 'ArrowDown') { stop(); focusItem(menu, index + 1); }
         else if (event.key === 'ArrowUp') { stop(); focusItem(menu, index < 0 ? -1 : index - 1); }
-        else if (index < 0) close({ restore: false });
+        else if (index < 0) {
+            letGo(menu);
+            close({ restore: false });
+        }
         else if (event.key === 'Home') { stop(); focusItem(menu, 0); }
         else if (event.key === 'End') { stop(); focusItem(menu, -1); }
         else if (event.key === 'Enter' || event.key === ' ') { stop(); choose(menu, items[index]); }
@@ -1635,6 +1650,8 @@
         // Dictation and the like can insert more without a key press. By now the browser has settled
         // where that goes, so leave what was typed alone.
         document.addEventListener('beforeinput', () => { waiting = null; }, true);
+        // Dictation and swiped words come without a key press too.
+        ['beforeinput', 'compositionstart'].forEach((type) => editor().addEventListener(type, () => letGo(openMenu) && close({ restore: false }), true));
         document.addEventListener('keydown', onMenuKeydown, true);
         const dismiss = (event) => {
             if (openMenu && !openMenu.panel.contains(event.target) && !openMenu.trigger.contains(event.target)) close({ restore: false });

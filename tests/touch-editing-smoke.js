@@ -47,6 +47,10 @@ async function main() {
   assert.ok(await js(`matchMedia('(pointer: coarse)').matches`), 'the window acts like a touch screen');
   assert.match(await js(`document.querySelector('meta[name=viewport]').content`), /interactive-widget=resizes-content/, 'the keyboard shrinks the page');
 
+  // Safari on iPhone does not shrink the page. Tools at the bottom would be behind its keyboard.
+  assert.ok(await js(`[...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).some((rule) => rule instanceof CSSSupportsRule
+    && /not \\(-webkit-touch-callout: none\\)/.test(rule.conditionText) && rule.cssText.includes('.format-toolbar'))`), 'the tools only move where the page shrinks');
+
   // 398px is what a 677px page has left above the keyboard.
   for (const height of [677, 398]) {
     await screen(height);
@@ -72,6 +76,52 @@ async function main() {
   await tap('#blockStyleButton');
   await tap('.format-tool[data-command="bold"]');
   assert.equal((await now()).markdown, '**Shopping** list\n\nSecond line', 'a tool used while the menu is open acts on the selection');
+
+  // Closing the menu from the keyboard, and a selection made backwards.
+  await open('Shopping list\n\nSecond line', 'Shopping');
+  await js(`(() => { const s = getSelection(); s.setBaseAndExtent(s.focusNode, s.focusOffset, s.anchorNode, s.anchorOffset); })()`);
+  await tap('#blockStyleButton');
+  for (const key of ['ArrowDown', 'Escape']) await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: key === 'Escape' ? 27 : 40 });
+  await pause(100);
+  assert.deepEqual(await now(), { markdown: 'Shopping list\n\nSecond line', selected: 'Shopping', menu: false, kept: false }, 'Escape brings the selection back');
+  assert.ok(await js(`getSelection().focusOffset < getSelection().anchorOffset`), 'the selection still runs backwards');
+
+  // Dictated text comes without a key press. A typed letter comes with one.
+  for (const typed of ['dictated', 'key']) {
+    await open('Shopping list\n\nSecond line', 'Shopping');
+    await tap('#blockStyleButton');
+    if (typed === 'key') await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'x', code: 'KeyX', text: 'x', windowsVirtualKeyCode: 88 });
+    else await cdp('Input.insertText', { text: 'x' });
+    await pause(100);
+    assert.deepEqual(await now(), { markdown: 'Shoppingx list\n\nSecond line', selected: '', menu: false, kept: false }, `${typed} text goes to the caret and replaces nothing`);
+  }
+
+  // A word low on the screen stays selected when the keyboard opens.
+  await screen(677);
+  await open(LONG, 'target7x');
+  await screen(398);
+  await pause(200);
+  assert.equal((await now()).selected, 'target7x');
+
+  // Nothing covers the tools: the empty page, the warning and wide margins, on short screens.
+  const uncovered = () => js(`[...document.querySelectorAll('.format-toolbar .format-tool')].filter((tool) => tool.getClientRects().length).every((tool) => {
+    const r = tool.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && tool.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }) && document.querySelector('.format-toolbar').scrollWidth <= document.querySelector('.format-toolbar').clientWidth`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 568, height: 320, deviceScaleFactor: 1, mobile: true });
+  await js(`setDocumentFromMarkdown(''); document.activeElement.blur()`);
+  await pause(300);
+  assert.ok(await uncovered(), 'the empty page leaves the tools free');
+  await screen(300);
+  await js(`setDocumentFromMarkdown('---\\ntitle: a\\n---\\n\\n<!-- b -->\\n\\nText\\n\\n[c]: http://d.e'); setEditFormat('rich'); showSourceGuard('warning')`);
+  await pause(300);
+  assert.ok(await js(`!elements.sourceGuard.hidden`), 'the warning is open');
+  assert.ok(await uncovered(), 'the warning leaves the tools free');
+  await screen(677);
+  await js(`setDocumentFromMarkdown('Text'); setPreference('margins', 'wide')`);
+  await pause(300);
+  assert.ok(await uncovered(), 'the tools fit with wide margins');
+  await js(`setPreference('margins', 'standard')`);
 
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 600, height: 677, deviceScaleFactor: 1, mobile: false });
