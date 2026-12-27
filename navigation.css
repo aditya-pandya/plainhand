@@ -33,7 +33,8 @@
 .has-section-toggle:hover > .section-toggle,
 .section-toggle:focus-visible,
 .section-toggle[aria-expanded="false"] { opacity: 1; }
-.section-toggle:hover { color: var(--accent-primary); }
+.section-toggle:hover,
+.section-toggle:focus-visible { color: var(--accent-primary); background: var(--surface-hover); }
 .section-toggle:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 
 @media (hover: none) { .section-toggle { opacity: 0.55; } }
