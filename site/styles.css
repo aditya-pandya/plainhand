@@ -261,7 +261,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
    01 · Live demo built from the app's own chrome
    ====================================================================== */
 .sync{padding-top:clamp(72px,7vw,104px)}
-.sync .sec-head{max-width:1180px;margin:0 auto}
+.sec > .sec-head,.sec > .verbs,.sec > .swatches,.sec > .limits,.sec > .sw-reset{max-width:1180px;margin-inline:auto}
 .sync .sec-lede{grid-column:1/10;max-width:40em}
 .window{--w-ink:var(--t-ink);max-width:1180px;margin:clamp(40px,4vw,60px) auto 0;border-radius:8px;overflow:hidden;background:var(--t-surface);color:var(--t-ink);
   box-shadow:0 0 0 1px var(--t-line),0 60px 120px -60px var(--t-shadow),0 18px 40px -30px var(--t-shadow);font-family:var(--app);
@@ -271,10 +271,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .win-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;height:50px;padding:0 16px;box-shadow:0 1px 0 var(--t-line)}
 .win-brand{display:none}
 .win-words{grid-column:3;justify-self:end;font:500 12.5px/1 var(--app);color:var(--t-ink2);font-variant-numeric:tabular-nums}
-.win-switch{grid-column:2;display:inline-grid;grid-template-columns:1fr 1fr;position:relative;padding:3px;border-radius:10px;background:var(--t-bg2);box-shadow:inset 0 0 0 1px var(--t-line)}
+.win-switch{grid-column:2;display:inline-grid;grid-template-columns:1fr 1fr;position:relative;padding:3px;border-radius:10px;background:var(--t-bg2);}
 .win-switch::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:7px;background:var(--t-surface);box-shadow:0 0 0 1px var(--t-line),0 1px 2px var(--t-line);transition:transform .42s var(--ease-spring)}
 .win-switch.reading::before{transform:translateX(100%)}
 .win-switch button{position:relative;min-width:72px;height:30px;padding:0 14px;border:0;background:none;color:var(--t-ink2);font:500 13px/1 var(--app);cursor:pointer;transition:color .24s var(--ease-out)}
+.win-switch button:hover,.win-switch button:focus-visible{color:var(--t-ink)}
+.win-switch button:focus-visible{outline-offset:-2px;border-radius:7px}
 .win-switch button.on{color:var(--t-ink);font-weight:620}
 .win-file{grid-column:1;justify-self:start;padding-left:16px;font:italic 400 15px/1 var(--serif);color:var(--t-ink2)}
 .win-body{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:clamp(380px,40vw,500px)}
@@ -287,6 +289,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   font:400 14.5px/1.9 var(--mono);caret-color:var(--t-accent);tab-size:2}
 .win-src textarea::selection{background:color-mix(in srgb,var(--t-accent) 22%,transparent)}
 .win-src:focus-within .win-label{color:var(--t-ink)}
+.win-src textarea:focus-visible,.win-out:focus-visible{outline:2px solid var(--t-accent);outline-offset:-2px}
 .win-out{flex:1;overflow:auto;padding:6px 32px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em}
 .win-out>*:first-child{margin-top:0}
 .win-out h1{margin:.2em 0 .4em;font:800 max(2.5em,44px)/1 var(--ui);letter-spacing:-.04em;font-variation-settings:"opsz" 48}
@@ -311,7 +314,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .typing .win-src textarea{caret-color:transparent}
 
 /* ======================================================================
-   02 · The verbs: the row in the middle of the screen is at full ink
+   02 · The verbs: emphasis follows the scroll position
    ====================================================================== */
 .verbs{list-style:none;margin:clamp(40px,5vw,72px) 0 0;padding:0;border-bottom:1px solid var(--t-line)}
 .verbs li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) minmax(0,2fr);column-gap:clamp(16px,3vw,48px);align-items:center;padding:clamp(14px,1.6vw,22px) 0;border-top:1px solid var(--t-line)}
@@ -323,9 +326,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   transition:transform .16s var(--ease-out),box-shadow .16s var(--ease-out),color .16s var(--ease-out),background-color .26s}
 .verbs li.press kbd{transform:translateY(4px);box-shadow:0 0 0 1px var(--t-line),0 0 0 var(--t-line);color:var(--t-accent);transition-duration:.09s}
 @supports (animation-timeline:view()){
-  .verbs li{animation:verb-focus linear both;animation-timeline:view();animation-range:cover 12% cover 88%}
   .verbs .verb{animation:verb-weight linear both;animation-timeline:view();animation-range:cover 12% cover 88%}
-  @keyframes verb-focus{0%{opacity:.26}38%,62%{opacity:1}100%{opacity:.26}}
   @keyframes verb-weight{0%{font-weight:200}38%,62%{font-weight:460}100%{font-weight:200}}
 }
 
@@ -358,7 +359,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .sw[data-theme="evergreen"]{--sw-bg:#0e1a13;--sw-ink:#e8f1e4;--sw-accent:#c6ec6a}
 .sw[data-theme="amethyst"]{--sw-bg:#130d1d;--sw-ink:#ece6f8;--sw-accent:#c4a8ff}
 .sw[data-theme="graphite"]{--sw-bg:#12161a;--sw-ink:#e7edf2;--sw-accent:#7fe3f2}
-.sw-reset{justify-content:flex-end;margin:18px 0 0}
+.sw-reset{justify-content:flex-end;margin-block:18px 0}
 .sw-reset button{min-height:44px;padding:0 4px;border:0;background:none;color:var(--t-ink2);font:600 14.5px var(--ui);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px;cursor:pointer}
 .sw-reset button:hover{color:var(--t-ink);text-decoration-thickness:2px}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
@@ -406,9 +407,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .close :focus-visible{outline-color:var(--A)}
 
 .btn{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;gap:12px;min-height:54px;padding:0 24px;border:0;text-decoration:none;font:800 16.5px/1 var(--ui);letter-spacing:-.01em;
-  background:#f0e8dd;color:#0f1722;box-shadow:inset 0 0 0 2px #0f1722;transition:transform .09s var(--ease-out)}
+  background:#f0e8dd;color:#0f1722;box-shadow:inset 0 0 0 1px #0f1722;transition:transform .09s var(--ease-out)}
 .btn::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--A);transform:scaleX(0);transform-origin:left;transition:transform .32s var(--ease-out-expo)}
-.btn:hover::before{transform:scaleX(1)}
+.btn:hover::before,.btn:focus-visible::before{transform:scaleX(1)}
 .btn:active{transform:scale(.98)}
 .btn.primary{background:var(--A);color:#000;box-shadow:none}
 .btn.primary::before{background:#fff}

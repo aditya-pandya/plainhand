@@ -49,6 +49,15 @@
     color: var(--text-primary);
 }
 
+/* The segmented rail already groups choices; keep a single border on the
+   selected option and give every inactive choice a visible interaction state. */
+.setting-options:not(:has([data-setting-key$="Theme"])) { box-shadow: none; }
+.setting-option:not([data-setting-key$="Theme"]):not(.is-active):is(:hover, :focus-visible) {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+.setting-option:focus-visible { outline-offset: 1px; }
+
 .setting-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 /* Focus mode. Chrome fades with opacity only, so nothing reflows when it comes and goes.
