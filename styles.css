@@ -266,6 +266,11 @@ a:focus-visible {
     background: var(--selection-bg);
 }
 
+/* Text that a menu will act on, while its selection is set aside. */
+::highlight(plainhand-kept) {
+    background: var(--selection-bg);
+}
+
 ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -316,7 +321,7 @@ kbd {
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100vh;
+    height: 100%;
     overflow: hidden;
     background: var(--bg-app);
     color: var(--text-primary);
@@ -2433,6 +2438,23 @@ kbd {
 }
 
 /* A save state that needs attention gets its own line before the buttons can cut it off. */
+/* A phone shows its Cut and Copy menu above selected text, and that menu takes taps well beyond its edges.
+   Tools above the text would end up under it, and a tap meant for Bold could cut the text instead.
+   So they sit below the text, right above the keyboard. */
+@media (max-width: 639px) and (hover: none), (max-width: 639px) and (pointer: coarse) {
+    .workspace { position: relative; }
+    .edit-header .format-toolbar {
+        position: absolute;
+        right: var(--edit-gutter);
+        bottom: 0;
+        left: var(--edit-gutter);
+        height: 44px;
+        /* Its own layer. Chrome on Android otherwise leaves an old picture of the row behind when the keyboard closes. */
+        will-change: opacity;
+    }
+    .rich-pane { padding-bottom: 44px; }
+}
+
 @media (max-width: 919px) {
     .status-hint:is([data-state="warning"], [data-state="unsaved"], [data-state="off"]) {
         flex: 1 0 100%;
