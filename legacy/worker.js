@@ -11,6 +11,16 @@ const NOTICE_CSS = `
 .moved-notice a{color:inherit;text-decoration:underline}
 .moved-notice button{flex:none;margin-left:auto;padding:4px 10px;border:1px solid #8886;border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 @media (prefers-color-scheme:dark){.moved-notice{background:#222220;color:#f1efe8}}
+/* On a phone the formatting tools are at the bottom. The notice goes on top there, and the editor moves down instead of being covered. */
+@media (max-width:639px) and (hover:none),(max-width:639px) and (pointer:coarse){
+body:has(>.moved-notice){display:flex;flex-direction:column}
+body:has(>.moved-notice)>#app{flex:1;min-height:0}
+body:has(>.moved-notice)>.moved-notice{position:static;z-index:auto;order:-1;flex:none;margin:8px}
+}
+/* The keyboard leaves room for the editor alone. The notice is back when the keyboard closes. */
+@media (max-width:639px) and (max-height:480px) and (hover:none),(max-width:639px) and (max-height:480px) and (pointer:coarse){
+.moved-notice{display:none}
+}
 `;
 
 const NOTICE_JS = `(function () {
