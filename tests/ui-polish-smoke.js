@@ -364,6 +364,42 @@ async function main() {
       document.getElementById('replaceInput').value = 'beta'; document.getElementById('replaceOne').click()`);
     assert.equal(await evaluate(win, 'state.markdown'), 'beta alpha ALPHA\n\n**alpha**',
       'Replace from the formatted scope must preserve source line breaks and Markdown delimiters');
+
+    // Simulate successful save completion without writing to disk. When the
+    // hint itself changes, its live region is sufficient even in Focus mode.
+    async function saveFeedback(width, { focus = false, alreadySaved = false, newerEdits = false } = {}) {
+      win.setContentSize(width, 900);
+      return evaluate(win, `(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const app = document.getElementById('app');
+        if (${focus}) app.dataset.focus = 'on'; else delete app.dataset.focus;
+        state.preferences.autoSave = false;
+        state.currentFileName = 'example.md';
+        state.currentFilePath = '/tmp/plainhand-test-example.md';
+        state.currentFileKind = 'markdown';
+        state.fileConflict = false;
+        state.recoveredDocument = false;
+        state.markdown = 'Draft saved to disk';
+        state.lastSavedMarkdown = ${alreadySaved} ? state.markdown : 'Original';
+        renderStatusHint();
+        elements.statusMessage.textContent = '';
+        elements.toast.hidden = true;
+        const saved = state.markdown;
+        if (${newerEdits}) state.markdown += ' and edited afterwards';
+        markFileSaved(state.currentFilePath, saved, state.documentRevision);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { hint: elements.hintText.textContent,
+          live: elements.statusMessage.textContent,
+          toast: elements.toast.hidden ? '' : elements.toast.textContent };
+      })()`);
+    }
+    assert.deepEqual(await saveFeedback(1200), { hint: 'File saved', live: '', toast: '' });
+    assert.deepEqual(await saveFeedback(1200, { alreadySaved: true }), { hint: 'File saved', live: 'File saved', toast: '' });
+    assert.deepEqual(await saveFeedback(1200, { focus: true }), { hint: 'File saved', live: '', toast: 'File saved' });
+    assert.deepEqual(await saveFeedback(390), { hint: 'File saved', live: 'File saved', toast: 'File saved' });
+    assert.deepEqual(await saveFeedback(1200, { newerEdits: true }), {
+      hint: 'Unsaved file changes', live: 'Saved previous edits · newer changes remain', toast: 'Saved previous edits · newer changes remain'
+    });
   } finally {
     win.destroy();
   }
