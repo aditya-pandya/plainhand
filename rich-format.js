@@ -1506,16 +1506,51 @@
         panel.style.maxHeight = '';
         const width = panel.offsetWidth;
         panel.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))}px`;
-        panel.style.top = `${anchor.bottom + 6}px`;
-        panel.style.maxHeight = `${Math.max(120, bottom - anchor.bottom - 14)}px`;
+        // On a phone the tools are at the bottom, so there is more room above them.
+        const top = view ? view.offsetTop : 0;
+        const above = anchor.top - top > bottom - anchor.bottom;
+        panel.style.maxHeight = `${Math.max(120, above ? anchor.top - top - 14 : bottom - anchor.bottom - 14)}px`;
+        panel.style.top = above ? `${anchor.top - 6 - panel.offsetHeight}px` : `${anchor.bottom + 6}px`;
     }
 
-    function show(menu, { keyboard = false, last = false } = {}) {
+    // Android draws its Cut and Copy menu over the page while text is selected, so it would cover this one.
+    // The selection steps aside until the menu closes. A highlight shows what is still meant.
+    function setAside(menu) {
+        if (!menu.range || menu.range.collapsed || document.activeElement !== editor()) return;
+        const selection = window.getSelection();
+        const { startContainer, startOffset } = menu.range;
+        menu.backward = selection.focusNode === startContainer && selection.focusOffset === startOffset;
+        menu.aside = true;
+        if (window.CSS?.highlights && window.Highlight) window.CSS.highlights.set('plainhand-kept', new window.Highlight(menu.range));
+        const caret = menu.range.cloneRange();
+        caret.collapse(false);
+        selectRange(caret);
+    }
+
+    // Text that arrives while the menu is open goes to the caret. It must not replace what was selected.
+    function letGo(menu) {
+        if (!menu?.aside) return false;
+        menu.aside = false;
+        window.CSS?.highlights?.delete('plainhand-kept');
+        return true;
+    }
+
+    function bringBack(menu, hadFocus) {
+        if (!letGo(menu)) return;
+        const { range, revision, backward } = menu;
+        if (!hadFocus && document.activeElement !== editor()) return;
+        if (revision !== state.documentRevision || !editor().contains(range.startContainer) || !editor().contains(range.endContainer)) return;
+        if (backward) window.getSelection().setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset);
+        else selectRange(range);
+    }
+
+    function show(menu, { keyboard = false, last = false, touch = false } = {}) {
         close({ restore: false });
         if (blockRichMutation()) return;
         menu.range = currentRange();
         menu.revision = state.documentRevision;
         buildMenu(menu);
+        if (touch) setAside(menu);
         menu.panel.hidden = false;
         menu.trigger.setAttribute('aria-expanded', 'true');
         openMenu = menu;
@@ -1535,6 +1570,7 @@
         openMenu = null;
         menu.panel.hidden = true;
         menu.trigger.setAttribute('aria-expanded', 'false');
+        bringBack(menu, hadFocus);
         if (restore && hadFocus) menu.trigger.focus({ preventScroll: true });
     }
 
@@ -1567,7 +1603,11 @@
         else if (event.key === 'Escape') { stop(); close(); }
         else if (event.key === 'ArrowDown') { stop(); focusItem(menu, index + 1); }
         else if (event.key === 'ArrowUp') { stop(); focusItem(menu, index < 0 ? -1 : index - 1); }
-        else if (index < 0) close({ restore: false });
+        else if (index < 0) {
+            // Moving on from the selection needs it back. Anything typed goes to the caret.
+            if (!/^(Arrow|Home|End|Page)/.test(event.key)) letGo(menu);
+            close({ restore: false });
+        }
         else if (event.key === 'Home') { stop(); focusItem(menu, 0); }
         else if (event.key === 'End') { stop(); focusItem(menu, -1); }
         else if (event.key === 'Enter' || event.key === ' ') { stop(); choose(menu, items[index]); }
@@ -1586,7 +1626,7 @@
         [trigger, panel].forEach((node) => node.addEventListener('mousedown', (event) => event.preventDefault()));
         trigger.addEventListener('click', (event) => {
             if (openMenu === menu) close();
-            else show(menu, { keyboard: event.detail === 0 });
+            else show(menu, { keyboard: event.detail === 0, touch: event.pointerType === 'touch' });
         });
         trigger.addEventListener('keydown', (event) => {
             if (openMenu || !/^Arrow(Down|Up)$/.test(event.key)) return;
@@ -1611,6 +1651,11 @@
         // Dictation and the like can insert more without a key press. By now the browser has settled
         // where that goes, so leave what was typed alone.
         document.addEventListener('beforeinput', () => { waiting = null; }, true);
+        // Dictation and swiped words come without a key press too.
+        ['beforeinput', 'compositionstart'].forEach((type) => editor().addEventListener(type, () => {
+            letGo(openMenu);
+            close({ restore: false });
+        }, true));
         document.addEventListener('keydown', onMenuKeydown, true);
         const dismiss = (event) => {
             if (openMenu && !openMenu.panel.contains(event.target) && !openMenu.trigger.contains(event.target)) close({ restore: false });
