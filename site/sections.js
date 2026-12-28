@@ -9,15 +9,6 @@
   function onReduce(finish) { reduce.addEventListener('change', function () { if (reduce.matches) finish(); }); }
   var IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   function $(id) { return document.getElementById(id); }
-  function onView(el, fn, opts) {
-    if (!el) return;
-    if (!('IntersectionObserver' in window)) { fn(el); return; }
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); fn(e.target); } });
-    }, opts || { threshold: 0.3 });
-    io.observe(el);
-  }
-
   /* ---------- fixed bar: shown once the hero has gone; marks the section in view ---------- */
   var bar = $('bar'), stage = $('stage');
   if (bar && stage && 'IntersectionObserver' in window) {
@@ -40,14 +31,6 @@
     }, { rootMargin: '-45% 0px -50% 0px' });
     links.forEach(function (a) { var t = document.querySelector(a.getAttribute('href')); if (t) sio.observe(t); });
   }
-
-  /* ---------- section headings lift in once ---------- */
-  Array.prototype.forEach.call(document.querySelectorAll('.sec-head h2, .sec-lede'), function (el, i) {
-    if (reduce.matches) return;
-    el.classList.add('reveal');
-    if (el.classList.contains('sec-lede')) el.style.transitionDelay = '120ms';
-    onView(el, function (t) { t.classList.add('in'); }, { threshold: 0.4 });
-  });
 
   /* ---------- platform keys ---------- */
   if (!IS_MAC) {
@@ -80,59 +63,22 @@
       into.appendChild(e);
     });
   }
-  var prevBlocks = [];
-  function render(animate) {
+  function render() {
     if (!window.marked || !out) return;
     var html = '';
     try { html = window.marked.parse(src.value, { gfm: true, breaks: false }); } catch (e) { html = ''; }
     var parsed = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);
-    var kids = Array.prototype.slice.call(frag.children);
-    var next = kids.map(function (k) { return k.tagName; });
-    if (animate && !reduce.matches) {
-      kids.forEach(function (k, i) { if (i >= prevBlocks.length || prevBlocks[i] !== next[i]) k.classList.add('fresh'); });
-    }
-    prevBlocks = next;
     out.replaceChildren(frag);
     var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
   }
-  var SAMPLE = src ? src.value : '';
-  var typingTimer = 0, startTimer = 0, typing = false, handedOver = false;
-  /* Any interaction hands the demo over for good: a pending start is cancelled and the sample completes once. */
-  function stopTyping(finish) {
-    if (handedOver) return;
-    handedOver = true;
-    clearTimeout(startTimer); clearTimeout(typingTimer);
-    var wasTyping = typing;
-    typing = false; demo.classList.remove('typing');
-    if (finish && (wasTyping || !src.value)) { src.value = SAMPLE; render(true); }
-  }
-  function typeSample() {
-    if (handedOver) return;
-    if (reduce.matches || !src) { handedOver = true; render(false); return; }
-    typing = true; demo.classList.add('typing');
-    var i = src.value.length;
-    (function step() {
-      if (!typing) return;
-      if (i >= SAMPLE.length) { typing = false; handedOver = true; demo.classList.remove('typing'); return; }
-      var c = SAMPLE.charAt(i++);
-      src.value += c;
-      src.scrollTop = src.scrollHeight;
-      render(true);
-      typingTimer = setTimeout(step, c === '\n' ? 150 : 18 + Math.random() * 26);
-    })();
-  }
   if (demo && src && out) {
-    if (!reduce.matches) { src.value = ''; render(false); }
-    src.addEventListener('input', function () { render(true); });
-    ['pointerdown', 'keydown', 'focusin'].forEach(function (t) { demo.addEventListener(t, function () { stopTyping(true); }); });
-    onReduce(function () { stopTyping(true); });
-    onView(demo, function () { demo.classList.add('in'); if (!handedOver) startTimer = setTimeout(typeSample, reduce.matches ? 0 : 650); }, { threshold: 0.35 });
+    render();
+    src.addEventListener('input', render);
     var srcTop = 0;
     var setView = function (reading) {
-      stopTyping(true); /* a screen reader can click without the pointer or focus events that normally do this */
       if (reading === !$('demoPage').hidden) return;
       if (reading) srcTop = src.scrollTop;
       $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;
@@ -189,10 +135,6 @@
     var r = reset.getBoundingClientRect(); point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     switchTheme(null);
   });
-
-  /* ---------- 04: the policy line types itself ---------- */
-  var csp = $('cspLine');
-  if (csp) onView(csp.parentNode, function () { csp.classList.add('in'); }, { threshold: 0.5 });
 
   /* ---------- close: scroll sets the mark again, the night front crosses the page ---------- */
   var close = $('close'), night = $('closeNight'), stars = $('closeStars');

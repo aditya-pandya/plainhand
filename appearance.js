@@ -18,7 +18,7 @@
     const appNode = () => byId('app');
     const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const prefs = () => (typeof state !== 'undefined' && state && state.preferences) || {};
-    const say = (message) => { if (typeof announce === 'function') announce(message); };
+    const say = (message, options) => { if (typeof announce === 'function') announce(message, options); };
 
     // Typography: validated copies of the saved preferences become data attributes read by appearance.css.
     function applyTypography() {
@@ -81,7 +81,7 @@
         if (!app || !isFocus()) return;
         sleep();
         delete app.dataset.focus;
-        say('Focus mode off');
+        say('Focus mode off', { toast: false });
     }
 
     function toggleFocus() {

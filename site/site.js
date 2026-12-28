@@ -407,8 +407,7 @@
       editArea.value = DEFAULT_MD;
       load(DEFAULT_MD);
       root.classList.add('ready');
-      if (reduce.matches) { p = 1; apply(); }
-      else { p = 0; apply(); setTimeout(function () { tween(1, 2600); }, 450); }
+      p = 1; apply();
     } catch (e) { root.classList.remove('js'); root.classList.remove('ready'); paper.style.clipPath = ''; if (window.console) console.error(e); }
   });
 })();

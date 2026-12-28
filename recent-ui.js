@@ -28,7 +28,7 @@
     const isDesktop = () => Boolean(bridge()?.listRecentFiles && bridge()?.openRecentFile);
     const isBrowser = () => !bridge() && typeof indexedDB !== 'undefined' && typeof window.showOpenFilePicker === 'function';
     const supported = () => isDesktop() || isBrowser();
-    const say = (message) => { if (typeof announce === 'function') announce(message); };
+    const say = (message, options) => { if (typeof announce === 'function') announce(message, options); };
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
@@ -466,7 +466,7 @@
             if (ok) {
                 render([]);
                 closeButton.focus({ preventScroll: true });
-                say('Recent documents cleared');
+                say('Recent documents cleared', { toast: false });
             } else {
                 render(await listItems()); // show what actually remains
                 say('Could not clear all recent documents');

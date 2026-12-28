@@ -2784,12 +2784,14 @@ async function clearSavedData() {
     elements.clearSavedButton.textContent = 'Cleared ✓';
     clearTimeout(savedDataTimer);
     savedDataTimer = setTimeout(() => { elements.clearSavedButton.textContent = 'Clear all…'; }, 1600);
-    announce('Saved data cleared');
+    announce('Saved data cleared', { toast: false });
 }
 
-function announce(message, { toast = true } = {}) {
-    elements.statusMessage.textContent = '';
-    requestAnimationFrame(() => { elements.statusMessage.textContent = message; });
+function announce(message, { toast = true, live = true } = {}) {
+    if (live) {
+        elements.statusMessage.textContent = '';
+        requestAnimationFrame(() => { elements.statusMessage.textContent = message; });
+    }
     if (!toast) return;
     elements.toast.textContent = message;
     elements.toast.classList.remove('is-leaving');
@@ -2853,6 +2855,7 @@ function deriveFileName() {
 
 function markFileSaved(filePath, savedMarkdown, documentRevision, recentId) {
     if (state.documentRevision !== documentRevision) return;
+    const previousHint = elements.hintText.textContent;
     state.currentFilePath = filePath;
     state.currentFileName = filePath.split(/[\\/]/).pop();
     state.currentFileKind = /\.(md|markdown)$/i.test(filePath) ? 'markdown' : 'text';
@@ -2868,12 +2871,31 @@ function markFileSaved(filePath, savedMarkdown, documentRevision, recentId) {
     renderStatusHint();
     persistDocument();
     window.PlainRecent?.saved?.({ recentId, handle: browserDocument?.handle });
+    announceSaveResult(savedMarkdown, previousHint);
 }
 
 function fileErrorMessage(error, action) {
-    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `Permission to ${action} this file was not granted${action === 'save' ? ` · ${saveAsLabel()} instead` : ''}`;
+    if (action === 'read') {
+        return error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
+            ? 'Permission to read this folder was not granted · link the folder again'
+            : 'Could not read this folder · link the folder again';
+    }
+    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `Permission to ${action} this file was not granted · ${action === 'save' ? `${saveAsLabel()} instead` : 'choose the file again'}`;
     if (error?.name === 'NotFoundError') return action === 'save' ? `That file is no longer available · ${saveAsLabel()} instead` : 'That file is no longer available';
-    return `Could not ${action} this file`;
+    return action === 'save' ? `Could not save this file · try ${saveAsLabel()}` : `Could not ${action} this file · try opening it again`;
+}
+
+function announceSaveResult(savedContent, previousHint) {
+    if (state.markdown !== savedContent) {
+        announce('Saved previous edits · newer changes remain');
+        return;
+    }
+    // The status hint is already a live region. Focus mode hides it visually
+    // using opacity, while the compact layout removes it from the accessibility tree.
+    const hintAvailable = elements.hintText.textContent === 'File saved' && elements.hintText.getClientRects().length > 0;
+    const hintAnnounced = hintAvailable && previousHint !== 'File saved';
+    const needsToast = !hintAvailable || document.getElementById('app').dataset.focus === 'on';
+    announce('File saved', { toast: needsToast, live: !hintAnnounced });
 }
 
 // Returns true when a browser file operation handled the request (including cancel or failure).
@@ -2914,7 +2936,6 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
                 }
                 browserDocument = { ...doc, expectedContent: result.expectedContent };
                 markFileSaved(result.filePath || doc.filePath, result.content, documentRevision);
-                announce(state.markdown !== result.content ? 'Saved previous edits · newer changes remain' : 'File saved');
                 return true;
             }
         }
@@ -2939,7 +2960,6 @@ async function performBrowserSave({ saveAs, filename, content, documentRevision 
         browserDocument = saved;
         checkFolderForDocument();
         markFileSaved(saved.filePath, saved.content, documentRevision);
-        announce(state.markdown !== saved.content ? 'Saved previous edits · newer changes remain' : 'File saved');
         return true;
     }
 }
@@ -2989,11 +3009,10 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             }
             if (!result?.canceled && state.documentRevision === documentRevision) {
                 markFileSaved(result.filePath || filePath, savedContent, documentRevision, result.recentId);
-                announce(state.markdown !== savedContent ? 'Saved previous edits · newer changes remain' : 'File saved');
             }
         } catch (error) {
             console.error('Save failed:', error);
-            announce('Could not save this file');
+            announce(fileErrorMessage(error, 'save'));
         }
         return;
     }
@@ -3007,11 +3026,10 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
             if (result?.canceled) queuedSave = null;
             else if (state.documentRevision === documentRevision) {
                 markFileSaved(result.filePath, content, documentRevision, result.recentId);
-                announce(state.markdown !== content ? 'Saved previous edits · newer changes remain' : 'File saved');
             }
         } catch (error) {
             console.error('Save failed:', error);
-            announce('Could not save this file');
+            announce(fileErrorMessage(error, 'save'));
         }
         return;
     }
@@ -3020,7 +3038,7 @@ async function performSaveMarkdown({ saveAs = false } = {}) {
     link.href = URL.createObjectURL(blob);
     link.download = filename;
     link.click();
-    announce(`Downloaded ${filename}`);
+    announce(`Download started for ${filename}`);
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
@@ -3190,7 +3208,7 @@ function loadDocumentData(data = {}) {
     persistDocument();
     openReader();
     resetEditorViewState();
-    announce(name ? `Opened ${name}` : 'Document opened');
+    announce(name ? `Opened ${name}` : 'Document opened', { toast: !name });
     window.PlainRecent?.loaded?.(data);
 }
 
@@ -5017,7 +5035,7 @@ function openSavedDraft(id) {
     resetEditorViewState();
     const position = matchingPosition(browserDrafts.loadPosition());
     if (position) restoreReadingPosition(position);
-    announce('Draft opened');
+    announce('Draft opened', { toast: false });
 }
 
 function initialize() {
