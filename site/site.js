@@ -6,13 +6,13 @@
   var DEFAULT_MD = [
     '# Plainhand',
     '',
-    'A **local** Markdown reader and editor for the browser and Apple Silicon Macs. Switch between rich text and *source*.',
+    'Why find the *same sentence* twice? When you spot a typo, fix it in Edit and return to that line in Reader.',
     '',
-    '## Read & revise',
+    '## Your files',
     '',
-    'Open a file in Reader. Choose Edit to revise it in rich text or Markdown.',
+    'Open **Markdown** in your browser or on an Apple Silicon Mac.',
     '',
-    'Files open and save on your machine. Nothing is uploaded.',
+    'Work offline in rich text or source. Your edits stay on your device.',
     '',
     '***'
   ].join('\n');

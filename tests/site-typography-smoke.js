@@ -17,7 +17,7 @@ function check(condition, message) { if (!condition) failures.push(message); }
 // italic overhang and legitimate kerning are preserved, rather than banned.
 function geometry() {
   const rect = node => node.getBoundingClientRect();
-  const props = ['fontFamily', 'fontStyle', 'fontWeight', 'fontVariationSettings', 'fontKerning', 'fontFeatureSettings', 'fontOpticalSizing', 'textTransform'];
+  const props = ['fontFamily', 'fontStyle', 'fontWeight', 'fontVariationSettings', 'fontKerning', 'fontFeatureSettings', 'fontVariantLigatures', 'fontOpticalSizing', 'textTransform'];
   const ghosts = [...document.querySelectorAll('.g-read span')].filter(n =>
     n.children.length === 0 && /\S/.test(n.textContent) && !n.classList.contains('x') && !n.classList.contains('hrs'));
   const live = [...document.querySelectorAll('#doc .r')].filter(n => !n.classList.contains('hrs'));
@@ -113,20 +113,31 @@ async function main() {
       const [reserved, built] = await js(`(() => { const s = document.querySelector('#spread'), h = s.style.height;
         s.style.height = ''; const before = s.offsetHeight; s.style.height = h; return [before, s.offsetHeight]; })()`);
       check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
+      check(await js(`document.querySelector('#static p').textContent === document.querySelector('.rh-lede').textContent`),
+        label + ' the opening question matches the accessible page');
       // The demo shows one view at a time and keeps your place in the Markdown.
       check(await js(`document.querySelectorAll('textarea').length === 1 && document.getElementById('demoDownload').hidden`),
         label + ' one editor, no download before an edit');
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
         const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
-        const start = shown(); read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
+        const start = shown();
+        read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
+        document.getElementById('demoEdit').click();
+        src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
+        const style = getComputedStyle(src), box = src.getBoundingClientRect();
+        const x = box.left + parseFloat(style.paddingLeft), y = box.top + parseFloat(style.paddingTop) + 2 * parseFloat(style.lineHeight);
+        read.click();
+        const line = document.querySelector('#demoOut h1+p'), pos = line.getBoundingClientRect();
+        const anchored = !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
+          Math.abs(pos.left - x) < 1 && Math.abs(pos.top - y) < 1;
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
         const page = shown(), text = document.querySelector('#demoOut h1').textContent, focus = document.activeElement.id;
         read.click(); document.getElementById('demoEdit').click();
-        return { start, early, page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
+        return { start, early, anchored, unmarked: !src.closest('.field-note'), page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
       })()`);
-      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', page: ['demoPage'], text: 'One', focus: 'demoRead',
+      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', anchored: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       if (width === 390 || width === 1280) {
         const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n';
