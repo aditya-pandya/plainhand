@@ -77,6 +77,11 @@
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);
     out.replaceChildren(frag);
+    // The example leaves a reading mark on the third line in both views.
+    // Retire it when the user replaces the field note or changes its layout.
+    var lines = src.value.split('\n', 4);
+    demo.classList.toggle('field-note', lines[0] === '# Field notes' && !lines[1] &&
+      /^Meet at .{1,13}$/.test(lines[2]) && !lines[3]);
     var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
   }

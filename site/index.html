@@ -54,10 +54,10 @@
       <!-- Default (no JS) reading of the same document. Also the accessible copy when JS is on; #doc is aria-hidden. -->
       <article class="static" id="static" aria-label="Plainhand, as a page">
         <h2>Plainhand</h2>
-        <p>A <strong>local</strong> Markdown reader and editor for the browser and Apple Silicon Macs. Switch between rich text and <em>source</em>.</p>
-        <h3>Read &amp; revise</h3>
-        <p>Open a file in Reader. Choose Edit to revise it in rich text or Markdown.</p>
-        <p>Files open and save on your machine. Nothing is uploaded.</p>
+        <p>Why find the <em>same sentence</em> twice? When you spot a typo, fix it in Edit and return to that line in Reader.</p>
+        <h3>Your files</h3>
+        <p>Open <strong>Markdown</strong> in your browser or on an Apple Silicon Mac.</p>
+        <p>Work offline in rich text or source. Your edits stay on your device.</p>
       </article>
     </div>
     <div class="doc" id="doc" aria-hidden="true"></div>
@@ -78,8 +78,8 @@
 
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
-    <h2 id="sync-title">Formatted text and Markdown, <em>one source.</em></h2>
-    <p class="sec-lede needs-js">Edit the notes, preview them in Reader, then download your Markdown file.</p>
+    <h2 id="sync-title">Meet at <em>dawn?</em></h2>
+    <p class="sec-lede needs-js">Change “dawn” to “noon” in the notes. Switch to Reader and follow the same line.</p>
   </div>
   <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
@@ -89,7 +89,7 @@
         <button type="button" class="on" id="demoEdit" aria-pressed="true">Edit</button>
         <button type="button" id="demoRead" aria-pressed="false">Reader</button>
       </span>
-      <span class="win-words" id="demoCount" aria-hidden="true">21 words</span>
+      <span class="win-words" id="demoCount" aria-hidden="true"></span>
     </div>
     <div class="win-body" id="demoBody">
       <div class="win-heading">
@@ -100,20 +100,20 @@
       <div class="win-pane win-src" id="demoSrcPane">
         <textarea id="demoSrc" spellcheck="false" maxlength="2400" aria-describedby="demoNote"># Field notes
 
-Read your notes as a **page**.
+Meet at **dawn**.
 
-- Headings, lists and tables
-- *Italic*, `code` and [links](#sync)
+- Follow the *river path*.
+- Bring binoculars and a thermos.
 
-> Files stay on your machine.</textarea>
+> The herons nest by the old mill.</textarea>
         <p class="sr" id="demoNote">Choose Reader to see your changes. Text stays in this tab.</p>
       </div>
       <div class="win-pane win-page" id="demoPage" hidden>
         <article class="win-out" id="demoOut" tabindex="0" aria-label="Formatted page">
           <h1>Field notes</h1>
-          <p>Read your notes as a <strong>page</strong>.</p>
-          <ul><li>Headings, lists and tables</li><li><em>Italic</em>, <code>code</code> and <a href="#sync">links</a></li></ul>
-          <blockquote><p>Files stay on your machine.</p></blockquote>
+          <p>Meet at <strong>dawn</strong>.</p>
+          <ul><li>Follow the <em>river path</em>.</li><li>Bring binoculars and a thermos.</li></ul>
+          <blockquote><p>The herons nest by the old mill.</p></blockquote>
         </article>
       </div>
     </div>
@@ -140,19 +140,19 @@ Read your notes as a **page**.
   </div>
   <div class="swatches" role="group" aria-label="Preview a theme on this page">
     <p class="sw-group">Light</p>
-    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Default</span></button>
-    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Paper</span></button>
-    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Sage</span></button>
-    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Blueprint</span></button>
-    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Saffron</span></button>
-    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Iris</span></button>
+    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Default</span></button>
+    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Paper</span></button>
+    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Sage</span></button>
+    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Blueprint</span></button>
+    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Saffron</span></button>
+    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Iris</span></button>
     <p class="sw-group">Dark</p>
-    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Midnight</span></button>
-    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Onyx</span></button>
-    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Ember</span></button>
-    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Evergreen</span></button>
-    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Amethyst</span></button>
-    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Read your notes as a page.</span><u>Open the file</u></span><span class="sw-name">Graphite</span></button>
+    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Midnight</span></button>
+    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Onyx</span></button>
+    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Ember</span></button>
+    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Evergreen</span></button>
+    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Amethyst</span></button>
+    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Graphite</span></button>
   </div>
   <p class="sw-reset js-only"><button type="button" id="themeReset" hidden>Back to the site colours</button></p>
 </section>
