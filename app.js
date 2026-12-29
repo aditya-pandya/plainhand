@@ -119,6 +119,8 @@ const elements = {
     readerView: document.getElementById('readerView'),
     readerContent: document.getElementById('readerContent'),
     documentStats: document.getElementById('documentStats'),
+    wordCount: document.getElementById('wordCount'),
+    characterCount: document.getElementById('characterCount'),
     hintText: document.getElementById('hintText'),
     reconnectFileButton: document.getElementById('reconnectFileButton'),
     clearButton: document.getElementById('clearButton'),
@@ -1339,7 +1341,8 @@ function updateStats() {
     const text = documentText();
     const words = (text.trim().match(/\S+/g) || []).length;
     const characters = text.replace(/\n/g, '').length;
-    elements.documentStats.textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} · ${characters.toLocaleString()} ${characters === 1 ? 'character' : 'characters'}`;
+    elements.wordCount.textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`;
+    elements.characterCount.textContent = `${characters.toLocaleString()} ${characters === 1 ? 'character' : 'characters'}`;
     nudgeStats(words, characters);
     setActionEnabled(elements.copyButton, Boolean(state.markdown));
     setActionEnabled(elements.downloadButton, Boolean(state.markdown || state.currentFilePath));
