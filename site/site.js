@@ -25,10 +25,6 @@
   if (!stage || !paper || !spread || !doc || !window.marked) { root.classList.remove('js'); return; }
   var range = document.getElementById('range');
   var replay = document.getElementById('replay'), btnSrc = document.getElementById('toSrc'), btnRead = document.getElementById('toRead');
-  var staticDoc = document.getElementById('static');
-  var editToggle = document.getElementById('editToggle');
-  var editPanel = document.getElementById('editPanel');
-  var editArea = document.getElementById('editArea');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   var W_WIN = 0.32;
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -318,71 +314,11 @@
   /* reduced motion turned on part way: go straight to the end */
   reduce.addEventListener('change', function () { if (reduce.matches && goal !== null) tween(goal, 0); });
 
-  /* ---------- screen-reader copy (safe DOM) ---------- */
-  function inlineInto(parent, chars) {
-    var runs = [];
-    chars.forEach(function (c) {
-      if (c.mark && c.rg !== '\u2042') return;
-      var st = c.st || {}, key = (st.href || '') + '|' + (st.b ? 1 : 0) + (st.i ? 1 : 0), t = readText(c), last = runs[runs.length - 1];
-      if (last && last.key === key) last.t += t; else runs.push({ key: key, t: t, st: st });
-    });
-    runs.forEach(function (r) {
-      var n = document.createTextNode(r.t);
-      if (r.st.i) { var e = el('em'); e.appendChild(n); n = e; }
-      if (r.st.b) { var s = el('strong'); s.appendChild(n); n = s; }
-      if (r.st.href) { var a = el('a'); a.href = r.st.href; a.appendChild(n); n = a; }
-      parent.appendChild(n);
-    });
-  }
-  function cellsOf(b) {
-    var out = [];
-    b.chars.forEach(function (c) { if (c.cell == null || c.mark) return; out[c.cell] = (out[c.cell] || '') + readText(c); });
-    return out;
-  }
-  function semantic() {
-    staticDoc.textContent = '';
-    var list = null, tbl = null, body = null;
-    blocks.forEach(function (b) {
-      var e;
-      if (b.type === 'tr') {
-        if (b.delim) return;
-        if (!tbl) { tbl = el('table'); body = null; staticDoc.appendChild(tbl); }
-        var tr = el('tr'), head = b.head;
-        cellsOf(b).forEach(function (t) { var cell = el(head ? 'th' : 'td'); cell.textContent = t; tr.appendChild(cell); });
-        if (head) { var th = el('thead'); th.appendChild(tr); tbl.appendChild(th); }
-        else { if (!body) { body = el('tbody'); tbl.appendChild(body); } body.appendChild(tr); }
-        if (b.lend) tbl = null;
-        return;
-      }
-      if (b.li) {
-        if (!list) { list = el('ul'); staticDoc.appendChild(list); }
-        e = el('li'); inlineInto(e, b.chars); list.appendChild(e); if (b.lend) list = null; return;
-      }
-      list = null;
-      if (b.type === 'hr') return;
-      e = el(b.type === 'h' ? 'h' + Math.min(6, (b.lvl || 1) + 1) : b.type === 'q' ? 'blockquote' : b.type === 'code' ? 'pre' : 'p');
-      if (b.type === 'q') { var qp = el('p'); inlineInto(qp, b.chars.filter(function (c) { return !(c.mark && c.kind === 'q'); })); e.appendChild(qp); }
-      else if (b.type === 'code') e.textContent = b.chars.filter(function (c) { return !c.mark; }).map(function (c) { return c.ch; }).join('');
-      else inlineInto(e, b.chars);
-      staticDoc.appendChild(e);
-    });
-  }
-
-  function load(src) { blocks = parse(src); assign(blocks); semantic(); build(); }
-
   /* ---------- wiring ---------- */
   range.addEventListener('input', function () { cancelAnimationFrame(anim); goal = null; settle(false); p = range.value / 1000; apply(); });
   document.getElementById('toSrc').addEventListener('click', function () { tween(0, 1800); });
   document.getElementById('toRead').addEventListener('click', function () { tween(1, 1800); });
   replay.addEventListener('click', function () { cancelAnimationFrame(anim); goal = null; p = 0; apply(); if (reduce.matches) { p = 1; apply(); } else setTimeout(function () { tween(1, 2600); }, 250); });
-  var editTimer = 0;
-  editToggle.addEventListener('click', function () {
-    var open = editPanel.hidden; editPanel.hidden = !open; editToggle.setAttribute('aria-expanded', String(open));
-    if (open) editArea.focus();
-  });
-  editPanel.addEventListener('keydown', function (e) { if (e.key === 'Escape') { editToggle.click(); editToggle.focus(); } });
-  editArea.addEventListener('input', function () { clearTimeout(editTimer); editTimer = setTimeout(function () { load(editArea.value); }, 200); });
-  document.getElementById('editReset').addEventListener('click', function () { editArea.value = DEFAULT_MD; load(DEFAULT_MD); });
   window.addEventListener('resize', function () { clearTimeout(ro); ro = setTimeout(function () { build(); }, 150); });
 
   var fonts = document.fonts && document.fonts.load ? Promise.all([
@@ -404,8 +340,8 @@
   Promise.race([fontsReady, timeout]).then(function () {
     started = true;
     try {
-      editArea.value = DEFAULT_MD;
-      load(DEFAULT_MD);
+      blocks = parse(DEFAULT_MD);
+      assign(blocks); build();
       root.classList.add('ready');
       p = 1; apply();
     } catch (e) { root.classList.remove('js'); root.classList.remove('ready'); paper.style.clipPath = ''; if (window.console) console.error(e); }

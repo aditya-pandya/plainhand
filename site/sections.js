@@ -42,6 +42,7 @@
   /* ---------- 01: live demo ---------- */
   var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
+  var download = $('demoDownload');
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
   /* Marked's HTML is parsed into an inert document, then only whitelisted nodes are rebuilt. */
@@ -64,6 +65,11 @@
     });
   }
   function render() {
+    // Save the source exactly as typed, independently of Reader's formatting.
+    if (download.href) URL.revokeObjectURL(download.href);
+    download.hidden = src.value === src.defaultValue;
+    if (download.hidden) download.removeAttribute('href');
+    else download.href = URL.createObjectURL(new Blob([src.value], { type: 'text/markdown;charset=utf-8' }));
     if (!window.marked || !out) return;
     var html = '';
     try { html = window.marked.parse(src.value, { gfm: true, breaks: false }); } catch (e) { html = ''; }

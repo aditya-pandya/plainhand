@@ -71,13 +71,6 @@
     </label>
     <button type="button" id="toRead">Page</button>
     <button type="button" class="push" id="replay">Replay</button>
-    <button type="button" id="editToggle" aria-expanded="false" aria-controls="editPanel">Edit source</button>
-  </div>
-
-  <div class="edit-panel" id="editPanel" hidden>
-    <label for="editArea">Markdown <span>(stays in this tab)</span></label>
-    <textarea id="editArea" spellcheck="false" maxlength="1800" rows="9"></textarea>
-    <button type="button" id="editReset">Reset</button>
   </div>
 </section>
 
@@ -86,7 +79,7 @@
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
     <h2 id="sync-title">Formatted text and Markdown, <em>one source.</em></h2>
-    <p class="sec-lede"><span class="needs-js">Change the Markdown, then choose Reader to see the page. </span>In the app, Edit also has a rich text view of the same file.</p>
+    <p class="sec-lede needs-js">Edit the notes, preview them in Reader, then download your Markdown file.</p>
   </div>
   <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
@@ -99,8 +92,12 @@
       <span class="win-words" id="demoCount" aria-hidden="true">21 words</span>
     </div>
     <div class="win-body" id="demoBody">
+      <div class="win-heading">
+        <label class="win-label needs-js" for="demoSrc">Markdown</label>
+        <span class="win-label" aria-hidden="true">Page</span>
+        <a id="demoDownload" download="field-notes.md" hidden>Download field-notes.md</a>
+      </div>
       <div class="win-pane win-src" id="demoSrcPane">
-        <label class="win-label" for="demoSrc">Markdown</label>
         <textarea id="demoSrc" spellcheck="false" maxlength="2400" aria-describedby="demoNote"># Field notes
 
 Read your notes as a **page**.
@@ -112,7 +109,6 @@ Read your notes as a **page**.
         <p class="sr" id="demoNote">Choose Reader to see your changes. Text stays in this tab.</p>
       </div>
       <div class="win-pane win-page" id="demoPage" hidden>
-        <span class="win-label" aria-hidden="true">Page</span>
         <article class="win-out" id="demoOut" tabindex="0" aria-label="Formatted page">
           <h1>Field notes</h1>
           <p>Read your notes as a <strong>page</strong>.</p>
