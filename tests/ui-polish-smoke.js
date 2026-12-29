@@ -41,7 +41,7 @@ async function main() {
   try {
     await win.loadFile(path.join(repoRoot, 'index.html'));
 
-    for (const width of [320, 390, 639, 640, 719, 720]) {
+    for (const width of [320, 390, 639, 640, 719, 720, 920]) {
       win.setContentSize(width, 568);
       await evaluate(win, 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
       const checks = await evaluate(win, `(() => {
@@ -56,6 +56,10 @@ async function main() {
             hint.getBoundingClientRect().bottom <= innerHeight, hint.textContent];
         };
         const states = [read()];
+        if (innerWidth < 720) {
+          const name = document.getElementById('compactName');
+          if (name.clientWidth < name.scrollWidth) throw Error('Actions squeeze the filename at ' + innerWidth);
+        }
         state.markdown += ' changed';
         states.push(read());
         state.preferences.autoSave = true;
@@ -76,6 +80,15 @@ async function main() {
       assert.ok(checks.every(check => check[1]), 'Status must remain visible at ' + width + 'px');
       await evaluate(win, 'state.recoveryWriteFailed = false; state.currentFileName = state.markdown = state.lastSavedMarkdown = ""; renderDocName(); renderStatusHint(); true');
     }
+    const counts = await evaluate(win, `(() => {
+      const read = text => {
+        elements.richEditor.textContent = text;
+        updateStats();
+        return [...elements.documentStats.children].map(el => el.textContent);
+      };
+      return [read('A'), read('A B'), read('')];
+    })()`);
+    assert.deepEqual(counts, [['1 word', '1 character'], ['2 words', '3 characters'], ['0 words', '0 characters']]);
     win.setContentSize(1200, 900);
     const initial = await evaluate(win, `({ mode: document.documentElement.dataset.mode,
       palette: document.documentElement.dataset.palette, appearance: state.preferences.appearance,

@@ -62,7 +62,7 @@ function geometry() {
 async function main() {
   await app.whenReady(); fs.mkdirSync(artifacts, { recursive: true });
   const results = [];
-  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1440, 900, 1], [1280, 900, 1], [768, 1024, 1], [390, 844, 1], [375, 667, 1], [360, 640, 1], [320, 568, 1]]) {
+  for (const [width, height, dpr] of [[1483, 1109, 2], [2966, 2218, 1], [1440, 900, 1], [1280, 900, 1], [821, 900, 1], [768, 1024, 1], [390, 844, 1], [375, 667, 1], [360, 640, 1], [320, 568, 1]]) {
     const win = new BrowserWindow({ show: false, width, height, useContentSize: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'site-spacing-qa-' + Date.now() + '-' + width } });
     console.log('Checking', width, height, dpr);
@@ -91,6 +91,14 @@ async function main() {
       if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
       else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
       check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
+      check(await js(`[...document.querySelectorAll('.verbs li')].every(row => {
+        const keys = row.querySelector('.caps').getBoundingClientRect();
+        return [...row.querySelectorAll('.verb,.verb-copy')].every(el => {
+          const text = el.getBoundingClientRect();
+          return el.scrollWidth <= el.clientWidth + 1 &&
+            (text.top >= keys.bottom + 6 || keys.top >= text.bottom + 6 || keys.left >= text.right + 8);
+        });
+      })`), label + ' shortcuts must clear both the heading and description');
       if (width === 1483 || width === 390) fs.writeFileSync(path.join(artifacts, label + '.png'), (await wc.capturePage()).toPNG());
       // Exercise the existing controls and geometry rebuilding without changing
       // animation timing or replacing production functions with test hooks.
@@ -121,7 +129,7 @@ async function main() {
       check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       if (width === 390 || width === 1280) {
-        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n';
+        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n';
         await js(`(() => {
           const source = document.getElementById('demoSrc');
           source.value = ${JSON.stringify(markdown)};
@@ -130,6 +138,8 @@ async function main() {
         })()`);
         check(await js(`document.querySelector('#demoOut em').textContent === 'italic' &&
           document.getElementById('demoDownload').offsetHeight >= 44`), label + ' edited Reader and download target');
+        check(await js(`document.getElementById('demoOut').scrollWidth <= document.getElementById('demoOut').clientWidth`),
+          label + ' a long filename should wrap inside the demo');
         const file = path.join(artifacts, label + '.md');
         const saved = new Promise(resolve => wc.session.once('will-download', (_, item) => {
           item.setSavePath(file);
@@ -166,7 +176,7 @@ async function main() {
   }
   fs.writeFileSync(path.join(artifacts, 'metrics.json'), JSON.stringify({ site, results, failures }, null, 2));
   if (failures.length) throw new Error(failures.join('\n'));
-  console.log('Site typography smoke passed: nine viewports, native glyph metrics, word gap, controls, hero height, demo views, reduced motion, Markdown download and resize. Artifacts: ' + artifacts);
+  console.log('Site typography smoke passed: ' + results.length + ' viewports, native glyph metrics, word gap, shortcuts, controls, hero height, demo views, reduced motion, Markdown download and resize. Artifacts: ' + artifacts);
 }
 const watchdog = setTimeout(() => { console.error('Typography QA exceeded 45 seconds'); app.exit(1); }, 45000);
 main().then(() => app.quit()).catch(error => { console.error(error); app.exitCode = 1; app.exit(1); }).finally(() => clearTimeout(watchdog));

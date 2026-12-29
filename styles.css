@@ -1458,7 +1458,7 @@ kbd {
     flex: none;
     align-items: center;
     gap: 16px;
-    height: 32px;
+    min-height: 32px;
     padding: 0 14px 0 22px;
     color: var(--text-tertiary);
     font-size: 12px;
@@ -1469,14 +1469,27 @@ kbd {
 #compactName { display: none; }
 
 .document-stats {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
     font-variant-numeric: tabular-nums;
+}
+
+.footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
+    margin-inline-start: auto;
 }
 
 .status-hint {
     flex: 1;
-    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    line-height: 1.35;
+    padding-block: 4px;
     text-align: center;
-    text-overflow: ellipsis;
 }
 
 /* Save state: a still dot, accent while there is something unsaved, faint once it is kept. */
@@ -1982,6 +1995,12 @@ kbd {
     margin: 0;
 }
 
+.settings-credits {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 14px;
+}
+
 .settings-meta a {
     color: var(--text-secondary);
     text-decoration: none;
@@ -2452,21 +2471,13 @@ kbd {
         order: -1;
         min-width: 0;
         padding: 6px 0 2px;
-        overflow: visible;
-        overflow-wrap: anywhere;
         text-align: left;
-        text-overflow: clip;
-        white-space: normal;
         color: var(--text-secondary);
-        font-size: 12px;
-        line-height: 1.35;
     }
 
     .statusbar {
         flex-wrap: wrap;
         justify-content: space-between;
-        height: auto;
-        min-height: 32px;
         padding: 0 8px 0 16px;
         row-gap: 0;
     }
@@ -2483,7 +2494,8 @@ kbd {
     #compactName:not([hidden]) {
         display: block;
         min-width: 0;
-        flex: 1;
+        flex: 1 1 auto;
+        padding-block: 4px;
         overflow: hidden;
         text-overflow: ellipsis;
     }
