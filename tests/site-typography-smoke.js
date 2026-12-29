@@ -106,6 +106,8 @@ async function main() {
         s.style.height = ''; const before = s.offsetHeight; s.style.height = h; return [before, s.offsetHeight]; })()`);
       check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
       // The demo shows one view at a time and keeps your place in the Markdown.
+      check(await js(`document.querySelectorAll('textarea').length === 1 && document.getElementById('demoDownload').hidden`),
+        label + ' one editor, no download before an edit');
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
         const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
@@ -118,6 +120,32 @@ async function main() {
       })()`);
       check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
+      if (width === 390 || width === 1280) {
+        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n';
+        await js(`(() => {
+          const source = document.getElementById('demoSrc');
+          source.value = ${JSON.stringify(markdown)};
+          source.dispatchEvent(new Event('input'));
+          document.getElementById('demoRead').click();
+        })()`);
+        check(await js(`document.querySelector('#demoOut em').textContent === 'italic' &&
+          document.getElementById('demoDownload').offsetHeight >= 44`), label + ' edited Reader and download target');
+        const file = path.join(artifacts, label + '.md');
+        const saved = new Promise(resolve => wc.session.once('will-download', (_, item) => {
+          item.setSavePath(file);
+          item.once('done', (_, state) => resolve([item.getFilename(), state]));
+        }));
+        await js(`document.getElementById('demoDownload').click()`);
+        assert.deepEqual(await saved, ['field-notes.md', 'completed']);
+        assert.equal(fs.readFileSync(file, 'utf8'), markdown);
+        check(await js(`(() => {
+          document.getElementById('demoEdit').click();
+          const source = document.getElementById('demoSrc');
+          source.value = source.defaultValue;
+          source.dispatchEvent(new Event('input'));
+          return document.getElementById('demoDownload').hidden;
+        })()`), label + ' restoring the original hides the download');
+      }
       if (width === 1280) {
         const media = value => wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
         await media('no-preference');
@@ -128,10 +156,7 @@ async function main() {
           await js(`document.getElementById('${id}').click()`);
           check(await js(`+document.querySelector('#range').value`) === expected, 'reduced-motion ' + id + ' endpoint');
         }
-        await js(`document.querySelector('#editToggle').click(); document.querySelector('#editArea').value += '\\n\\nA **bold** and *italic* check.'; document.querySelector('#editArea').dispatchEvent(new Event('input',{bubbles:true}));`);
-        await wait(300);
-        check(await js(`document.querySelector('#static').textContent.includes('italic check.')`), 'source edit should rebuild semantic page');
-        await js(`document.querySelector('#editReset').click(); document.querySelector('#editToggle').click()`);
+        check(await js(`document.querySelector('#static h2').textContent === 'Plainhand'`), 'the hero retains its accessible page');
         await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1271, height, deviceScaleFactor: dpr, mobile: false });
         await wait(250);
         const resized = await js('(' + geometry.toString() + ')()');
@@ -141,7 +166,7 @@ async function main() {
   }
   fs.writeFileSync(path.join(artifacts, 'metrics.json'), JSON.stringify({ site, results, failures }, null, 2));
   if (failures.length) throw new Error(failures.join('\n'));
-  console.log('Site typography smoke passed: nine viewports, native glyph metrics, word gap, controls, hero height, demo views, reduced motion, edit and resize. Artifacts: ' + artifacts);
+  console.log('Site typography smoke passed: nine viewports, native glyph metrics, word gap, controls, hero height, demo views, reduced motion, Markdown download and resize. Artifacts: ' + artifacts);
 }
 const watchdog = setTimeout(() => { console.error('Typography QA exceeded 45 seconds'); app.exit(1); }, 45000);
 main().then(() => app.quit()).catch(error => { console.error(error); app.exitCode = 1; app.exit(1); }).finally(() => clearTimeout(watchdog));
