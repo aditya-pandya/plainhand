@@ -63,21 +63,21 @@
       <!-- Default (no JS) reading of the same document. Also the accessible copy when JS is on; #doc is aria-hidden. -->
       <article class="static" id="static" aria-label="Plainhand, as a page">
         <h2>Plainhand</h2>
-        <p>Why find the <em>same sentence</em> twice? Fix a typo in Markdown and return to that line in Reader.</p>
-        <p><strong>Open a file</strong> in your browser or use Plainhand on an Apple Silicon Mac.</p>
+        <p>Why find the <em>same sentence</em> twice? Fix a typo in Edit and return to that line in Reader.</p>
+        <p><strong>Open a Markdown file</strong> in your browser or on an Apple Silicon Mac.</p>
         <p><strong>Work offline</strong> in rich text or source. Edits stay on your device.</p>
       </article>
     </div>
     <div class="doc" id="doc" aria-hidden="true"></div>
   </div>
 
-  <div class="controls js-only" id="controls" role="group" aria-label="Format this page">
-    <button type="button" id="toSrc"><code aria-hidden="true">*same sentence*</code>Markdown</button>
+  <div class="controls js-only" id="controls" role="group" aria-label="Preview Edit and Reader">
+    <button type="button" id="toSrc"><code aria-hidden="true">*same sentence*</code>Edit</button>
     <label class="slider">
-      <span class="sr">Move between Markdown source and the typeset page</span>
+      <span class="sr">Move between Edit and Reader</span>
       <input type="range" id="range" min="0" max="1000" step="1" value="1000">
     </label>
-    <button type="button" id="toRead"><em aria-hidden="true">same sentence</em>Page</button>
+    <button type="button" id="toRead"><em aria-hidden="true">same sentence</em>Reader</button>
     <button type="button" class="push" id="replay">Replay</button>
   </div>
 </section>
@@ -87,7 +87,7 @@
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
     <h2 id="sync-title"><span>Meet at </span><em>dawn?</em></h2>
-    <p class="sec-lede needs-js" id="demoHint">Change “dawn” to “noon” in Edit. Switch to Reader and follow the same line.</p>
+    <p class="sec-lede needs-js" id="demoHint">Change “dawn” to “noon” in Edit. Find that line in Reader.</p>
   </div>
   <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
@@ -102,7 +102,7 @@
     <div class="win-body" id="demoBody">
       <div class="win-heading">
         <label class="win-label needs-js" for="demoSrc">Markdown</label>
-        <span class="win-label" aria-hidden="true">Page</span>
+        <span class="win-label" aria-hidden="true">Formatted</span>
         <a id="demoDownload" download="field-notes.md" hidden>Download field-notes.md</a>
       </div>
       <div class="win-pane win-src" id="demoSrcPane">
@@ -117,7 +117,7 @@ Meet at **dawn**.
         <p class="sr" id="demoNote">Choose Reader to see your changes. Text stays in this tab.</p>
       </div>
       <div class="win-pane win-page" id="demoPage" hidden>
-        <article class="win-out" id="demoOut" tabindex="0" aria-label="Formatted page">
+        <article class="win-out" id="demoOut" tabindex="0" aria-label="Reader view">
           <h1>Field notes</h1>
           <p>Meet at <strong>dawn</strong>.</p>
           <ul><li>Follow the <em>river path</em>.</li><li>Bring binoculars and a thermos.</li></ul>

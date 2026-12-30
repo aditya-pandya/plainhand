@@ -111,9 +111,12 @@ async function main() {
       for (const value of [0, 500, 1000]) {
         await js(`document.querySelector('#range').value=${value}; document.querySelector('#range').dispatchEvent(new Event('input',{bubbles:true}));`);
         const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform,
+          spoken:document.querySelector('#range').getAttribute('aria-valuetext'),
           native:getComputedStyle(document.querySelector('.g-read')).visibility === 'visible',
           moving:getComputedStyle(document.querySelector('#doc .c')).visibility === 'visible'})`);
         check(state.value === value && !/NaN|Infinity/.test(state.transform), label + ' invalid state at ' + value);
+        check(value === 0 ? state.spoken.startsWith('Edit') : value === 1000 ? state.spoken.startsWith('Reader') : /Edit.*Reader/.test(state.spoken),
+          label + ' the spoken slider state should use the app’s view names');
         check(state.native === (value === 1000) && state.moving !== state.native,
           label + ' only the settled page should use the full-size glyphs');
       }
@@ -125,6 +128,9 @@ async function main() {
       check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
       check(await js(`document.querySelector('#static p').textContent === document.querySelector('.rh-lede').textContent`),
         label + ' the opening question matches the accessible page');
+      check(await js(`[['toSrc','demoEdit'],['toRead','demoRead']].every(([hero, demo]) =>
+        document.getElementById(hero).lastChild.textContent === document.getElementById(demo).textContent)`),
+        label + ' slider labels match the demo views');
       // The demo shows one view at a time and keeps your place in the Markdown.
       check(await js(`document.querySelectorAll('textarea').length === 1 && document.getElementById('demoDownload').hidden`),
         label + ' one editor, no download before an edit');
@@ -149,12 +155,14 @@ async function main() {
         const start = shown();
         read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
         document.getElementById('demoEdit').click();
-        src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
+        src.focus(); src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
+        src.blur();
+        const stablePrompt = document.getElementById('sync-title').textContent === 'Meet at dawn?';
         const style = getComputedStyle(src), box = src.getBoundingClientRect();
         const x = box.left + parseFloat(style.paddingLeft), y = box.top + parseFloat(style.paddingTop) + 2 * parseFloat(style.lineHeight);
         read.click();
         const line = document.querySelector('#demoOut h1+p'), pos = line.getBoundingClientRect();
-        const anchored = !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
+        const anchored = stablePrompt && !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
           document.getElementById('sync-title').textContent === line.textContent &&
           Math.abs(pos.left - x) < 1 && Math.abs(pos.top - y) < 1;
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));

@@ -54,7 +54,7 @@
     title.firstElementChild.textContent = sample ? 'Meet at ' : 'Your ';
     title.lastElementChild.textContent = time;
     hint.textContent = !sample ? 'Try your own Markdown. Download a copy before you leave this tab.' :
-      noon ? 'Switch between Edit and Reader. The new time stays on the same line.' : originalHint;
+      noon ? 'The new time stays on the same line in Edit and Reader.' : originalHint;
   }
   // Bound the work on each keystroke, never the note a visitor can take away.
   var previewLimit = 24000;
@@ -89,8 +89,6 @@
   function render() {
     if (src.value === renderedSource) return;
     renderedSource = src.value;
-    // Keep the instructions steady while the visitor is replacing a word.
-    if (document.activeElement !== src) updatePrompt(src.value);
     // Save the source exactly as typed, independently of Reader's formatting.
     if (download.href) URL.revokeObjectURL(download.href);
     var empty = !src.value.trim();
@@ -166,15 +164,17 @@
     return start + anchor.within * (end - start) - view.clientHeight / 2;
   }
   if (demo && src && out) {
-    render();
+    // Changing the prompt on blur can move Reader between touch down and
+    // click. Refresh it once the view is chosen or the browser restores it.
+    var preview = function () { render(); updatePrompt(src.value); };
+    preview();
     src.addEventListener('input', render);
-    src.addEventListener('blur', function () { updatePrompt(src.value); });
     // Back can restore the textarea after initial render without firing input.
-    window.addEventListener('pageshow', render);
+    window.addEventListener('pageshow', preview);
     var srcTop = 0, readerTop = 0;
     var setView = function (reading) {
       if (reading === !$('demoPage').hidden) return;
-      if (reading) render();
+      if (reading) preview();
       var unchanged = !reading && out.scrollTop === readerTop;
       var anchor = unchanged ? null : position(reading ? src : out);
       if (reading) srcTop = src.scrollTop;

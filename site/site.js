@@ -6,9 +6,9 @@
   var DEFAULT_MD = [
     '# Plainhand',
     '',
-    'Why find the *same sentence* twice? Fix a typo in Markdown and return to that line in Reader.',
+    'Why find the *same sentence* twice? Fix a typo in Edit and return to that line in Reader.',
     '',
-    '**Open a file** in your browser or use Plainhand on an Apple Silicon Mac.',
+    '**Open a Markdown file** in your browser or on an Apple Silicon Mac.',
     '',
     '**Work offline** in rich text or source. Edits stay on your device.',
     '',
@@ -287,7 +287,7 @@
     if (geo) paper.style.clipPath = clipFor(frontT(c));
     range.value = Math.round(p * 1000);
     range.style.setProperty('--fill', (p * 100) + '%');
-    range.setAttribute('aria-valuetext', p < .03 ? 'Markdown source' : p > .97 ? 'Typeset page' : Math.round(p * 100) + ' percent typeset');
+    range.setAttribute('aria-valuetext', p < .03 ? 'Edit, Markdown source' : p > .97 ? 'Reader, formatted text' : Math.round(p * 100) + ' percent from Edit to Reader');
     btnSrc.classList.toggle('on', p < .5); btnRead.classList.toggle('on', p >= .5);
   }
 
