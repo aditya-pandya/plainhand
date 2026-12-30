@@ -43,7 +43,7 @@
   var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var download = $('demoDownload');
-  var starts = [];
+  var starts = [], renderedSource;
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
   /* Marked's HTML is parsed into an inert document, then only whitelisted nodes are rebuilt. */
@@ -66,6 +66,8 @@
     });
   }
   function render() {
+    if (src.value === renderedSource) return;
+    renderedSource = src.value;
     // Save the source exactly as typed, independently of Reader's formatting.
     if (download.href) URL.revokeObjectURL(download.href);
     download.hidden = src.value === src.defaultValue;
@@ -140,9 +142,12 @@
   if (demo && src && out) {
     render();
     src.addEventListener('input', render);
+    // Back can restore the textarea after initial render without firing input.
+    window.addEventListener('pageshow', render);
     var srcTop = 0, readerTop = 0;
     var setView = function (reading) {
       if (reading === !$('demoPage').hidden) return;
+      if (reading) render();
       var unchanged = !reading && out.scrollTop === readerTop;
       var anchor = unchanged ? null : position(reading ? src : out);
       if (reading) srcTop = src.scrollTop;

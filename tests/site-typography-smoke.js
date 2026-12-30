@@ -118,6 +118,16 @@ async function main() {
       // The demo shows one view at a time and keeps your place in the Markdown.
       check(await js(`document.querySelectorAll('textarea').length === 1 && document.getElementById('demoDownload').hidden`),
         label + ' one editor, no download before an edit');
+      // A history traversal can restore the textarea without an input event.
+      check(await js(`(() => {
+        const src = document.getElementById('demoSrc'), download = document.getElementById('demoDownload');
+        src.value = '# Daffodils';
+        window.dispatchEvent(new PageTransitionEvent('pageshow'));
+        const restored = !download.hidden && document.querySelector('#demoOut h1')?.textContent === 'Daffodils';
+        src.value = src.defaultValue;
+        window.dispatchEvent(new PageTransitionEvent('pageshow'));
+        return restored && download.hidden;
+      })()`), label + ' Reader and download follow browser-restored edits');
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
         const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
