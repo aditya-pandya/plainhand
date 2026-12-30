@@ -43,6 +43,8 @@
   var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var download = $('demoDownload');
+  // Bound the work on each keystroke, never the note a visitor can take away.
+  var previewLimit = 24000;
   var starts = [], renderedSource;
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
@@ -65,6 +67,12 @@
       into.appendChild(e);
     });
   }
+  function previewUnavailable() {
+    starts = [];
+    demo.classList.remove('field-note');
+    if (count) count.textContent = '';
+    out.textContent = 'The demo can’t preview this note. Download the full file and open it in Plainhand.';
+  }
   function render() {
     if (src.value === renderedSource) return;
     renderedSource = src.value;
@@ -74,6 +82,7 @@
     if (download.hidden) download.removeAttribute('href');
     else download.href = URL.createObjectURL(new Blob([src.value], { type: 'text/markdown;charset=utf-8' }));
     if (!window.marked || !out) return;
+    if (src.value.length > previewLimit) return previewUnavailable();
     var html = '', offset = 0;
     starts = [];
     try {
@@ -85,7 +94,7 @@
       // Tabs and reference definitions can change the lexer's source offsets.
       if (offset !== src.value.length) starts = [];
       html = window.marked.parser(tokens);
-    } catch (e) { starts = []; }
+    } catch (e) { return previewUnavailable(); }
     var parsed = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);

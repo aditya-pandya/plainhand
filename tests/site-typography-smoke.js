@@ -181,13 +181,21 @@ async function main() {
       })()`);
       check(Object.values(longNote).every(Boolean), label + ' demo reading position: ' + JSON.stringify(longNote));
       if (width === 390 || width === 1280) {
-        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n';
-        await js(`(() => {
-          const source = document.getElementById('demoSrc');
-          source.value = ${JSON.stringify(markdown)};
-          source.dispatchEvent(new Event('input'));
-          document.getElementById('demoRead').click();
-        })()`);
+        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n\n' +
+          'Walk to the harbor and turn left.\n\n'.repeat(70) + 'Bring the tickets.';
+        // Direct .value assignment bypasses maxlength. Exercise actual text insertion.
+        const insertNote = async text => {
+          await js(`document.querySelector('#demoEdit').click(); document.querySelector('#demoSrc').select()`);
+          await wc.debugger.sendCommand('Input.insertText', { text });
+          assert.equal(await js(`document.querySelector('#demoSrc').value`), text);
+          await js(`document.querySelector('#demoRead').click()`);
+        };
+        await insertNote(markdown.repeat(10));
+        check(await js(`document.querySelector('#demoOut').textContent.includes('Download the full file') &&
+          !document.querySelector('#demoDownload').hidden`), label + ' oversized notes keep their download');
+        await insertNote(markdown);
+        check(await js(`document.querySelector('#demoOut').textContent.trim().endsWith('Bring the tickets.')`),
+          label + ' Reader recovers and keeps the final line of a long note');
         check(await js(`document.querySelector('#demoOut em').textContent === 'italic' &&
           document.getElementById('demoDownload').offsetHeight >= 44`), label + ' edited Reader and download target');
         check(await js(`document.getElementById('demoOut').scrollWidth <= document.getElementById('demoOut').clientWidth`),
