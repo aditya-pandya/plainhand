@@ -139,6 +139,37 @@ async function main() {
       })()`);
       check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', anchored: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
+      const longNote = await js(`(() => {
+        const src = document.querySelector('#demoSrc'), out = document.querySelector('#demoOut');
+        const edit = document.querySelector('#demoEdit'), read = document.querySelector('#demoRead');
+        src.value = Array.from({length:35}, (_,i) => 'Paragraph ' + (i + 1) + ' for the trail.').join('\\n\\n') + ' Just edited.';
+        src.dispatchEvent(new Event('input'));
+        src.scrollTop = src.scrollHeight;
+        const end = src.scrollTop;
+        read.click();
+        const last = out.lastElementChild;
+        const atEnd = last.textContent.endsWith('Just edited.') &&
+          last.getBoundingClientRect().bottom <= out.getBoundingClientRect().bottom + 1;
+        edit.click();
+        const roundTrip = src.scrollTop === end;
+        read.click();
+        out.scrollTop = 0;
+        edit.click();
+        const atTop = src.scrollTop === 0;
+        src.value = ('wrapped '.repeat(12) + '\\n\\n').repeat(12) + 'Keep this paragraph.\\n\\n' + 'Short.\\n\\n'.repeat(36);
+        src.dispatchEvent(new Event('input'));
+        read.click();
+        const target = out.children[12];
+        out.scrollTop = target.offsetTop - out.offsetTop - out.clientHeight / 2;
+        edit.click();
+        const middle = src.scrollTop > 0 && src.scrollTop < src.scrollHeight - src.clientHeight;
+        read.click();
+        const delta = target.getBoundingClientRect().top - out.getBoundingClientRect().top;
+        const centered = Math.abs(delta - out.clientHeight / 2) < 5;
+        edit.click();
+        return { atEnd, roundTrip, atTop, middle, centered };
+      })()`);
+      check(Object.values(longNote).every(Boolean), label + ' demo reading position: ' + JSON.stringify(longNote));
       if (width === 390 || width === 1280) {
         const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n';
         await js(`(() => {
