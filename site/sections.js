@@ -43,6 +43,7 @@
   var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var download = $('demoDownload');
+  var starts = [], renderedSource;
   var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1, UL: 1, OL: 1, LI: 1,
     BLOCKQUOTE: 1, A: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, BR: 1, INPUT: 1 };
   /* Marked's HTML is parsed into an inert document, then only whitelisted nodes are rebuilt. */
@@ -65,14 +66,26 @@
     });
   }
   function render() {
+    if (src.value === renderedSource) return;
+    renderedSource = src.value;
     // Save the source exactly as typed, independently of Reader's formatting.
     if (download.href) URL.revokeObjectURL(download.href);
     download.hidden = src.value === src.defaultValue;
     if (download.hidden) download.removeAttribute('href');
     else download.href = URL.createObjectURL(new Blob([src.value], { type: 'text/markdown;charset=utf-8' }));
     if (!window.marked || !out) return;
-    var html = '';
-    try { html = window.marked.parse(src.value, { gfm: true, breaks: false }); } catch (e) { html = ''; }
+    var html = '', offset = 0;
+    starts = [];
+    try {
+      var tokens = window.marked.lexer(src.value);
+      tokens.forEach(function (token) {
+        if (token.type !== 'space') starts.push(offset);
+        offset += token.raw.length;
+      });
+      // Tabs and reference definitions can change the lexer's source offsets.
+      if (offset !== src.value.length) starts = [];
+      html = window.marked.parser(tokens);
+    } catch (e) { starts = []; }
     var parsed = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);
@@ -85,15 +98,64 @@
     var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
   }
+  // Measure wrapped Markdown only when switching views. The mirror never
+  // receives HTML or participates in editing, selection or downloads.
+  function sourceBlocks() {
+    var mirror = document.createElement('div');
+    mirror.className = 'win-measure';
+    mirror.style.width = src.clientWidth + 'px';
+    var text = mirror.appendChild(document.createTextNode(src.value));
+    src.parentElement.appendChild(mirror);
+    var range = document.createRange(), top = mirror.getBoundingClientRect().top;
+    var positions = starts.map(function (start) {
+      range.setStart(text, start);
+      range.setEnd(text, start + 1);
+      return range.getBoundingClientRect().top - top;
+    });
+    mirror.remove();
+    return positions;
+  }
+  function blocks(view) {
+    if (!starts.length || starts.length !== out.children.length) return [];
+    if (view === src) return sourceBlocks();
+    var top = out.getBoundingClientRect().top - out.scrollTop;
+    return Array.from(out.children, function (node) { return node.getBoundingClientRect().top - top; });
+  }
+  function position(view) {
+    var max = view.scrollHeight - view.clientHeight;
+    if (!max || view.scrollTop <= 1) return { fraction: 0 };
+    if (view.scrollTop >= max - 1) return { fraction: 1 };
+    var middle = view.scrollTop + view.clientHeight / 2;
+    var tops = blocks(view);
+    if (tops.length < 2) return { fraction: view.scrollTop / max };
+    var index = 0;
+    while (index + 1 < tops.length && tops[index + 1] <= middle) index++;
+    var end = tops[index + 1] || view.scrollHeight;
+    return { index: index, within: (middle - tops[index]) / Math.max(1, end - tops[index]) };
+  }
+  function restore(view, anchor) {
+    if ('fraction' in anchor) return (view.scrollHeight - view.clientHeight) * anchor.fraction;
+    var tops = blocks(view), start = tops[anchor.index];
+    var end = tops[anchor.index + 1] || view.scrollHeight;
+    return start + anchor.within * (end - start) - view.clientHeight / 2;
+  }
   if (demo && src && out) {
     render();
     src.addEventListener('input', render);
-    var srcTop = 0;
+    // Back can restore the textarea after initial render without firing input.
+    window.addEventListener('pageshow', render);
+    var srcTop = 0, readerTop = 0;
     var setView = function (reading) {
       if (reading === !$('demoPage').hidden) return;
+      if (reading) render();
+      var unchanged = !reading && out.scrollTop === readerTop;
+      var anchor = unchanged ? null : position(reading ? src : out);
       if (reading) srcTop = src.scrollTop;
       $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;
-      if (!reading) src.scrollTop = srcTop;
+      if (reading) {
+        out.scrollTop = restore(out, anchor);
+        readerTop = out.scrollTop;
+      } else src.scrollTop = unchanged ? srcTop : restore(src, anchor);
       btnEdit.parentElement.classList.toggle('reading', reading);
       btnEdit.classList.toggle('on', !reading); btnRead.classList.toggle('on', reading);
       btnEdit.setAttribute('aria-pressed', String(!reading)); btnRead.setAttribute('aria-pressed', String(reading));

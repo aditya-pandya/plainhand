@@ -119,6 +119,22 @@ async function main() {
   if (/x-robots-tag\s*:\s*noindex/i.test(headers)) {
     errors.push('Production site headers must not disallow indexing.');
   }
+  for (const route of ['/', '/index.html', '/app/', '/app/index.html']) {
+    const block = headers.split(/\n\s*\n/).find(group => group.startsWith(route + '\n'));
+    if (!block || !/Cache-Control:.*\bno-transform\b/i.test(block)) {
+      errors.push(`${route} must suppress automatic script injection without relaxing CSP.`);
+    }
+  }
+  const imagePath = 'assets/plainhand-share.png';
+  const imageURL = 'https://plainhand.adityapandya.com/' + imagePath;
+  const preview = await fs.readFile(path.join(siteDirectory, imagePath)).catch(() => null);
+  if (!preview || preview.length < 24 || preview.toString('ascii', 1, 4) !== 'PNG' ||
+      preview.readUInt32BE(16) !== 1200 || preview.readUInt32BE(20) !== 630 ||
+      !siteHtml.includes(`property="og:image" content="${imageURL}"`) ||
+      !siteHtml.includes(`name="twitter:image" content="${imageURL}"`) ||
+      !siteHtml.includes('name="twitter:card" content="summary_large_image"')) {
+    errors.push('Both share previews must use the built 1200 × 630 Plainhand image.');
+  }
 
   if (await exists(siteDirectory)) {
     const htmlFiles = await collectHtml(siteDirectory);

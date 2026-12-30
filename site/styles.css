@@ -276,13 +276,14 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .win-heading a:focus-visible{outline-offset:0}
 .win-label{font:600 12.5px/1.3 var(--app);color:var(--t-ink2)}
 .js .win-body:has(.win-page[hidden]) span.win-label,.win-body:has(.win-src[hidden]) label.win-label{display:none}
-.win-src textarea{flex:1;width:100%;margin:0;padding:10px 32px 32px;border:0;outline:0;resize:none;background:transparent;color:var(--t-ink2);
+.win-src :is(textarea,.win-measure){flex:1;width:100%;margin:0;padding:10px 32px 32px;border:0;outline:0;resize:none;background:transparent;color:var(--t-ink2);
   font:400 14.5px/1.9 var(--mono);caret-color:var(--t-accent);tab-size:2}
+.win-measure{position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word}
 .win-src textarea::selection{background:color-mix(in srgb,var(--t-accent) 22%,transparent)}
 /* Keep the field note on the same baseline when its Markdown becomes a page.
    The mark scrolls with the note, and never becomes part of the file. */
 .field-note{--note-line:28px;--note-top:10px;--note-ink:color-mix(in srgb,var(--t-accent) 11%,transparent)}
-.field-note .win-src textarea,.field-note .win-out{
+.field-note .win-src :is(textarea,.win-measure),.field-note .win-out{
   line-height:var(--note-line);
   background:linear-gradient(to right,var(--t-accent) 3px,var(--note-ink) 3px)
     0 calc(var(--note-top) + 2 * var(--note-line)) / 100% var(--note-line) no-repeat local
@@ -424,7 +425,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .win-file,.win-words{display:none}
   .win-switch{grid-column:1/-1;justify-self:center}
   .win-switch button{height:44px;font-size:14px}
-  .win-src textarea{padding:8px 20px 20px;font-size:16px;line-height:1.6}
+  .win-src :is(textarea,.win-measure){padding:8px 20px 20px;font-size:16px;line-height:1.6}
   .field-note{--note-line:26px;--note-top:8px}
   .win-heading{padding-inline:20px}
   .win-out{padding:6px 20px 28px;font-size:16.5px}

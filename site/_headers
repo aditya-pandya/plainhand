@@ -4,7 +4,15 @@
   X-Frame-Options: SAMEORIGIN
 
 /
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
 
 /index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+
+/app/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/app/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
