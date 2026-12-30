@@ -76,7 +76,7 @@ async function main() {
       await js(`window.shifts = []; new PerformanceObserver(list => list.getEntries().forEach(e => shifts.push(e.value))).observe({ type: 'layout-shift', buffered: true }); document.fonts.ready.then(() => 1)`);
       for (let i = 0; i < 100 && !await js(`document.documentElement.classList.contains('ready')`); i++) await wait(30);
       assert.equal(await js(`document.documentElement.classList.contains('ready')`), true, 'site should initialize');
-      // Let initial delayed autoplay start, then cancel it using the real slider.
+      // Let the web fonts settle, then set the endpoint with the real slider.
       await wait(500);
       await js(`document.querySelector('#range').value=1000; document.querySelector('#range').dispatchEvent(new Event('input',{bubbles:true}));`);
       await wait(50);
@@ -88,6 +88,12 @@ async function main() {
       check(result.widthError < .55, label + ' glyph ink width error ' + result.widthError.toFixed(3) + 'px');
       check(result.positionError < .55, label + ' glyph position error ' + result.positionError.toFixed(3) + 'px');
       check(!result.overflow, label + ' page overflows horizontally');
+      check(await js(`(() => {
+        const buttons = [...document.querySelectorAll('#controls button,#range')]
+          .map(b => b.getBoundingClientRect()).filter(r => r.width);
+        return buttons.every((r, i) => r.height >= 44 && r.left >= 0 && r.right <= innerWidth &&
+          buttons.slice(i + 1).every(q => r.bottom <= q.top || q.bottom <= r.top || r.right <= q.left || q.right <= r.left));
+      })()`), label + ' the slider, examples and replay need separate touch targets');
       if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
       else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
       check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
@@ -104,8 +110,15 @@ async function main() {
       // animation timing or replacing production functions with test hooks.
       for (const value of [0, 500, 1000]) {
         await js(`document.querySelector('#range').value=${value}; document.querySelector('#range').dispatchEvent(new Event('input',{bubbles:true}));`);
-        const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform})`);
+        const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform,
+          spoken:document.querySelector('#range').getAttribute('aria-valuetext'),
+          native:getComputedStyle(document.querySelector('.g-read')).visibility === 'visible',
+          moving:getComputedStyle(document.querySelector('#doc .c')).visibility === 'visible'})`);
         check(state.value === value && !/NaN|Infinity/.test(state.transform), label + ' invalid state at ' + value);
+        check(value === 0 ? state.spoken.startsWith('Edit') : value === 1000 ? state.spoken.startsWith('Reader') : /Edit.*Reader/.test(state.spoken),
+          label + ' the spoken slider state should use the app’s view names');
+        check(state.native === (value === 1000) && state.moving !== state.native,
+          label + ' only the settled page should use the full-size glyphs');
       }
       // The stylesheet reserves the hero's height before the script measures it.
       const shift = await js(`shifts.reduce((a, b) => a + b, 0)`);
@@ -115,6 +128,9 @@ async function main() {
       check(Math.abs(reserved - built) <= 40, label + ' hero reserves ' + reserved + 'px and needs ' + built + 'px');
       check(await js(`document.querySelector('#static p').textContent === document.querySelector('.rh-lede').textContent`),
         label + ' the opening question matches the accessible page');
+      check(await js(`[['toSrc','demoEdit'],['toRead','demoRead']].every(([hero, demo]) =>
+        document.getElementById(hero).lastChild.textContent === document.getElementById(demo).textContent)`),
+        label + ' slider labels match the demo views');
       // The demo shows one view at a time and keeps your place in the Markdown.
       check(await js(`document.querySelectorAll('textarea').length === 1 && document.getElementById('demoDownload').hidden`),
         label + ' one editor, no download before an edit');
@@ -123,10 +139,15 @@ async function main() {
         const src = document.getElementById('demoSrc'), download = document.getElementById('demoDownload');
         src.value = '# Daffodils';
         window.dispatchEvent(new PageTransitionEvent('pageshow'));
-        const restored = !download.hidden && document.querySelector('#demoOut h1')?.textContent === 'Daffodils';
+        const title = document.getElementById('sync-title');
+        const restored = !download.hidden && document.querySelector('#demoOut h1')?.textContent === 'Daffodils' &&
+          title.textContent === 'Your notes.';
+        src.value = '';
+        src.dispatchEvent(new Event('input'));
+        const empty = download.hidden && !download.hasAttribute('href') && document.querySelector('#demoOut').textContent.includes('Edit');
         src.value = src.defaultValue;
         window.dispatchEvent(new PageTransitionEvent('pageshow'));
-        return restored && download.hidden;
+        return restored && empty && download.hidden && title.textContent === 'Meet at dawn?';
       })()`), label + ' Reader and download follow browser-restored edits');
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
@@ -134,12 +155,15 @@ async function main() {
         const start = shown();
         read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
         document.getElementById('demoEdit').click();
-        src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
+        src.focus(); src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
+        src.blur();
+        const stablePrompt = document.getElementById('sync-title').textContent === 'Meet at dawn?';
         const style = getComputedStyle(src), box = src.getBoundingClientRect();
         const x = box.left + parseFloat(style.paddingLeft), y = box.top + parseFloat(style.paddingTop) + 2 * parseFloat(style.lineHeight);
         read.click();
         const line = document.querySelector('#demoOut h1+p'), pos = line.getBoundingClientRect();
-        const anchored = !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
+        const anchored = stablePrompt && !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
+          document.getElementById('sync-title').textContent === line.textContent &&
           Math.abs(pos.left - x) < 1 && Math.abs(pos.top - y) < 1;
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
@@ -181,13 +205,21 @@ async function main() {
       })()`);
       check(Object.values(longNote).every(Boolean), label + ' demo reading position: ' + JSON.stringify(longNote));
       if (width === 390 || width === 1280) {
-        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n';
-        await js(`(() => {
-          const source = document.getElementById('demoSrc');
-          source.value = ${JSON.stringify(markdown)};
-          source.dispatchEvent(new Event('input'));
-          document.getElementById('demoRead').click();
-        })()`);
+        const markdown = '# Café 京都\n\nA **bold** and *italic* check.  \n\n' + 'long_filename_'.repeat(12) + '.md\n\n' +
+          'Walk to the harbor and turn left.\n\n'.repeat(70) + 'Bring the tickets.';
+        // Direct .value assignment bypasses maxlength. Exercise actual text insertion.
+        const insertNote = async text => {
+          await js(`document.querySelector('#demoEdit').click(); document.querySelector('#demoSrc').select()`);
+          await wc.debugger.sendCommand('Input.insertText', { text });
+          assert.equal(await js(`document.querySelector('#demoSrc').value`), text);
+          await js(`document.querySelector('#demoRead').click()`);
+        };
+        await insertNote(markdown.repeat(10));
+        check(await js(`document.querySelector('#demoOut').textContent.includes('Download the full file') &&
+          !document.querySelector('#demoDownload').hidden`), label + ' oversized notes keep their download');
+        await insertNote(markdown);
+        check(await js(`document.querySelector('#demoOut').textContent.trim().endsWith('Bring the tickets.')`),
+          label + ' Reader recovers and keeps the final line of a long note');
         check(await js(`document.querySelector('#demoOut em').textContent === 'italic' &&
           document.getElementById('demoDownload').offsetHeight >= 44`), label + ' edited Reader and download target');
         check(await js(`document.getElementById('demoOut').scrollWidth <= document.getElementById('demoOut').clientWidth`),
@@ -211,6 +243,11 @@ async function main() {
       if (width === 1280) {
         const media = value => wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
         await media('no-preference');
+        await js(`document.getElementById('replay').click();
+          document.getElementById('range').value = 750;
+          document.getElementById('range').dispatchEvent(new Event('input'));`);
+        await wait(550);
+        check(await js(`+document.getElementById('range').value`) === 750, 'dragging during the opening pause should cancel replay');
         await js(`document.getElementById('toSrc').click()`); await wait(500);
         await media('reduce'); await wait(80);
         check(await js(`+document.querySelector('#range').value`) === 0, 'turning on reduced motion should finish a running animation');
@@ -219,6 +256,11 @@ async function main() {
           check(await js(`+document.querySelector('#range').value`) === expected, 'reduced-motion ' + id + ' endpoint');
         }
         check(await js(`document.querySelector('#static h2').textContent === 'Plainhand'`), 'the hero retains its accessible page');
+        check(await js(`(() => {
+          const swatch = document.querySelector('.sw[data-theme=sage]'), reset = document.getElementById('themeReset');
+          swatch.click(); reset.focus(); reset.click();
+          return document.activeElement === swatch && reset.hidden && swatch.getAttribute('aria-pressed') === 'false';
+        })()`), 'keyboard reset should return focus to the previous theme');
         await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1271, height, deviceScaleFactor: dpr, mobile: false });
         await wait(250);
         const resized = await js('(' + geometry.toString() + ')()');
