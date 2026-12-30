@@ -30,6 +30,7 @@
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     links.forEach(function (a) { var t = document.querySelector(a.getAttribute('href')); if (t) sio.observe(t); });
+    sio.observe($('close')); // No section link is current on the closing page.
   }
 
   /* ---------- platform keys ---------- */
@@ -43,6 +44,18 @@
   var demo = $('demo'), src = $('demoSrc'), out = $('demoOut');
   var btnEdit = $('demoEdit'), btnRead = $('demoRead'), count = $('demoCount');
   var download = $('demoDownload');
+  var title = $('sync-title'), hint = $('demoHint'), originalHint = hint.textContent;
+  // Only echo the sample. A visitor's own text stays inside the editor.
+  function updatePrompt(note) {
+    var sample = /^# Field notes\n\nMeet at (?:\*\*)?(dawn|noon)(?:\*\*)?\.?(?=\n|$)/i.exec(note);
+    var noon = sample && sample[1].toLowerCase() === 'noon';
+    var time = sample ? (noon ? 'noon.' : 'dawn?') : 'notes.';
+    if (title.lastElementChild.textContent === time) return;
+    title.firstElementChild.textContent = sample ? 'Meet at ' : 'Your ';
+    title.lastElementChild.textContent = time;
+    hint.textContent = !sample ? 'Try your own Markdown. Download a copy before you leave this tab.' :
+      noon ? 'Switch between Edit and Reader. The new time stays on the same line.' : originalHint;
+  }
   // Bound the work on each keystroke, never the note a visitor can take away.
   var previewLimit = 24000;
   var starts = [], renderedSource;
@@ -76,9 +89,12 @@
   function render() {
     if (src.value === renderedSource) return;
     renderedSource = src.value;
+    // Keep the instructions steady while the visitor is replacing a word.
+    if (document.activeElement !== src) updatePrompt(src.value);
     // Save the source exactly as typed, independently of Reader's formatting.
     if (download.href) URL.revokeObjectURL(download.href);
-    download.hidden = src.value === src.defaultValue;
+    var empty = !src.value.trim();
+    download.hidden = empty || src.value === src.defaultValue;
     if (download.hidden) download.removeAttribute('href');
     else download.href = URL.createObjectURL(new Blob([src.value], { type: 'text/markdown;charset=utf-8' }));
     if (!window.marked || !out) return;
@@ -106,6 +122,7 @@
       /^Meet at .{1,13}$/.test(lines[2]) && !lines[3]);
     var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
+    if (empty) out.textContent = 'Choose Edit and write a line to see it here.';
   }
   // Measure wrapped Markdown only when switching views. The mirror never
   // receives HTML or participates in editing, selection or downloads.
@@ -151,6 +168,7 @@
   if (demo && src && out) {
     render();
     src.addEventListener('input', render);
+    src.addEventListener('blur', function () { updatePrompt(src.value); });
     // Back can restore the textarea after initial render without firing input.
     window.addEventListener('pageshow', render);
     var srcTop = 0, readerTop = 0;
@@ -191,9 +209,11 @@
   var reset = $('themeReset');
   var point = null;
   function applyTheme(name) {
+    var returnTo = reset && reset.matches(':focus-visible') && document.querySelector('.sw[aria-pressed="true"]');
     if (name) root.setAttribute('data-theme', name); else root.removeAttribute('data-theme');
     swatches.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-theme') === name)); });
     if (reset) reset.hidden = !name;
+    if (returnTo) returnTo.focus();
   }
   function switchTheme(name) {
     if (reduce.matches || typeof document.startViewTransition !== 'function' || !point) { applyTheme(name); return; }

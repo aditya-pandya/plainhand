@@ -6,13 +6,11 @@
   var DEFAULT_MD = [
     '# Plainhand',
     '',
-    'Why find the *same sentence* twice? When you spot a typo, fix it in Edit and return to that line in Reader.',
+    'Why find the *same sentence* twice? Fix a typo in Markdown and return to that line in Reader.',
     '',
-    '## Your files',
+    '**Open a file** in your browser or use Plainhand on an Apple Silicon Mac.',
     '',
-    'Open **Markdown** in your browser or on an Apple Silicon Mac.',
-    '',
-    'Work offline in rich text or source. Your edits stay on your device.',
+    '**Work offline** in rich text or source. Edits stay on your device.',
     '',
     '***'
   ].join('\n');
@@ -283,6 +281,7 @@
   }
   function apply() {
     var c = -W_WIN / 2 + p * (1 + W_WIN);
+    spread.classList.toggle('typeset', p === 1);
     spread.style.setProperty('--c', c);
     spread.style.setProperty('--w', W_WIN);
     if (geo) paper.style.clipPath = clipFor(frontT(c));
@@ -298,14 +297,14 @@
     if (on && !reduce.matches) { void stage.offsetWidth; stage.classList.add('settled'); }
   }
   var goal = null; /* where a running animation is heading */
-  function tween(to, ms) {
+  function tween(to, ms, delay) {
     cancelAnimationFrame(anim); goal = null;
     settle(false);
     if (reduce.matches || ms <= 0) { p = to; apply(); return; }
-    var from = p, t0 = performance.now();
+    var from = p, t0 = performance.now() + (delay || 0);
     goal = to;
     (function step(now) {
-      var t = Math.min(1, (now - t0) / ms), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      var t = Math.max(0, Math.min(1, (now - t0) / ms)), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       p = from + (to - from) * e; apply();
       if (t < 1) anim = requestAnimationFrame(step);
       else { goal = null; if (to === 1) settle(true); }
@@ -318,7 +317,8 @@
   range.addEventListener('input', function () { cancelAnimationFrame(anim); goal = null; settle(false); p = range.value / 1000; apply(); });
   document.getElementById('toSrc').addEventListener('click', function () { tween(0, 1800); });
   document.getElementById('toRead').addEventListener('click', function () { tween(1, 1800); });
-  replay.addEventListener('click', function () { cancelAnimationFrame(anim); goal = null; p = 0; apply(); if (reduce.matches) { p = 1; apply(); } else setTimeout(function () { tween(1, 2600); }, 250); });
+  // Keep the opening pause in the same cancelable animation as the replay.
+  replay.addEventListener('click', function () { p = 0; tween(1, 2600, 250); });
   window.addEventListener('resize', function () { clearTimeout(ro); ro = setTimeout(function () { build(); }, 150); });
 
   var fonts = document.fonts && document.fonts.load ? Promise.all([

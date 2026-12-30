@@ -22,8 +22,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://plainhand.adityapandya.com/assets/plainhand-share.png">
 <meta name="twitter:image:alt" content="Plainhand shows the same field notes in Markdown and Reader, with “Meet at dawn” highlighted in both.">
-<script src="boot.js"></script>
 <link rel="stylesheet" href="styles.css">
+<script src="boot.js"></script>
 <script src="vendor/marked.min.js" defer></script>
 <script src="site.js" defer></script>
 <script src="sections.js" defer></script>
@@ -63,22 +63,21 @@
       <!-- Default (no JS) reading of the same document. Also the accessible copy when JS is on; #doc is aria-hidden. -->
       <article class="static" id="static" aria-label="Plainhand, as a page">
         <h2>Plainhand</h2>
-        <p>Why find the <em>same sentence</em> twice? When you spot a typo, fix it in Edit and return to that line in Reader.</p>
-        <h3>Your files</h3>
-        <p>Open <strong>Markdown</strong> in your browser or on an Apple Silicon Mac.</p>
-        <p>Work offline in rich text or source. Your edits stay on your device.</p>
+        <p>Why find the <em>same sentence</em> twice? Fix a typo in Markdown and return to that line in Reader.</p>
+        <p><strong>Open a file</strong> in your browser or use Plainhand on an Apple Silicon Mac.</p>
+        <p><strong>Work offline</strong> in rich text or source. Edits stay on your device.</p>
       </article>
     </div>
     <div class="doc" id="doc" aria-hidden="true"></div>
   </div>
 
   <div class="controls js-only" id="controls" role="group" aria-label="Format this page">
-    <button type="button" id="toSrc">Markdown</button>
+    <button type="button" id="toSrc"><code aria-hidden="true">*same sentence*</code>Markdown</button>
     <label class="slider">
       <span class="sr">Move between Markdown source and the typeset page</span>
       <input type="range" id="range" min="0" max="1000" step="1" value="1000">
     </label>
-    <button type="button" id="toRead">Page</button>
+    <button type="button" id="toRead"><em aria-hidden="true">same sentence</em>Page</button>
     <button type="button" class="push" id="replay">Replay</button>
   </div>
 </section>
@@ -87,8 +86,8 @@
 
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
-    <h2 id="sync-title">Meet at <em>dawn?</em></h2>
-    <p class="sec-lede needs-js">Change “dawn” to “noon” in the notes. Switch to Reader and follow the same line.</p>
+    <h2 id="sync-title"><span>Meet at </span><em>dawn?</em></h2>
+    <p class="sec-lede needs-js" id="demoHint">Change “dawn” to “noon” in Edit. Switch to Reader and follow the same line.</p>
   </div>
   <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
@@ -107,7 +106,7 @@
         <a id="demoDownload" download="field-notes.md" hidden>Download field-notes.md</a>
       </div>
       <div class="win-pane win-src" id="demoSrcPane">
-        <textarea id="demoSrc" spellcheck="false" aria-describedby="demoNote"># Field notes
+        <textarea id="demoSrc" spellcheck="false" aria-describedby="demoNote" placeholder="Write or paste Markdown here"># Field notes
 
 Meet at **dawn**.
 
@@ -145,23 +144,23 @@ Meet at **dawn**.
 
 <section class="sec themes quiet" id="themes" aria-labelledby="themes-title">
   <div class="sec-head">
-    <h2 id="themes-title">Six light themes and six dark. <span>Light, Dark or Auto. Pick one to see this page in it.</span></h2>
+    <h2 id="themes-title">Six light themes and six dark. <span>Pick one to preview it on this page.</span></h2>
   </div>
   <div class="swatches" role="group" aria-label="Preview a theme on this page">
     <p class="sw-group">Light</p>
-    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Default</span></button>
-    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Paper</span></button>
-    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Sage</span></button>
-    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Blueprint</span></button>
-    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Saffron</span></button>
-    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Iris</span></button>
+    <button type="button" class="sw" data-theme="default" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Default</span></button>
+    <button type="button" class="sw" data-theme="paper" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Paper</span></button>
+    <button type="button" class="sw" data-theme="sage" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Sage</span></button>
+    <button type="button" class="sw" data-theme="blueprint" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Blueprint</span></button>
+    <button type="button" class="sw" data-theme="saffron" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Saffron</span></button>
+    <button type="button" class="sw" data-theme="iris" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Iris</span></button>
     <p class="sw-group">Dark</p>
-    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Midnight</span></button>
-    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Onyx</span></button>
-    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Ember</span></button>
-    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Evergreen</span></button>
-    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Amethyst</span></button>
-    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Follow the river path.</span><u>Open the file</u></span><span class="sw-name">Graphite</span></button>
+    <button type="button" class="sw" data-theme="midnight" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Midnight</span></button>
+    <button type="button" class="sw" data-theme="onyx" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Onyx</span></button>
+    <button type="button" class="sw" data-theme="ember" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Ember</span></button>
+    <button type="button" class="sw" data-theme="evergreen" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Evergreen</span></button>
+    <button type="button" class="sw" data-theme="amethyst" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Amethyst</span></button>
+    <button type="button" class="sw" data-theme="graphite" aria-pressed="false"><span class="sw-page" aria-hidden="true"><b>Field notes</b><span>Herons nest by the mill.</span><em>River path</em></span><span class="sw-name">Graphite</span></button>
   </div>
   <p class="sw-reset js-only"><button type="button" id="themeReset" hidden>Back to the site colours</button></p>
 </section>

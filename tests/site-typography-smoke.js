@@ -76,7 +76,7 @@ async function main() {
       await js(`window.shifts = []; new PerformanceObserver(list => list.getEntries().forEach(e => shifts.push(e.value))).observe({ type: 'layout-shift', buffered: true }); document.fonts.ready.then(() => 1)`);
       for (let i = 0; i < 100 && !await js(`document.documentElement.classList.contains('ready')`); i++) await wait(30);
       assert.equal(await js(`document.documentElement.classList.contains('ready')`), true, 'site should initialize');
-      // Let initial delayed autoplay start, then cancel it using the real slider.
+      // Let the web fonts settle, then set the endpoint with the real slider.
       await wait(500);
       await js(`document.querySelector('#range').value=1000; document.querySelector('#range').dispatchEvent(new Event('input',{bubbles:true}));`);
       await wait(50);
@@ -88,6 +88,12 @@ async function main() {
       check(result.widthError < .55, label + ' glyph ink width error ' + result.widthError.toFixed(3) + 'px');
       check(result.positionError < .55, label + ' glyph position error ' + result.positionError.toFixed(3) + 'px');
       check(!result.overflow, label + ' page overflows horizontally');
+      check(await js(`(() => {
+        const buttons = [...document.querySelectorAll('#controls button,#range')]
+          .map(b => b.getBoundingClientRect()).filter(r => r.width);
+        return buttons.every((r, i) => r.height >= 44 && r.left >= 0 && r.right <= innerWidth &&
+          buttons.slice(i + 1).every(q => r.bottom <= q.top || q.bottom <= r.top || r.right <= q.left || q.right <= r.left));
+      })()`), label + ' the slider, examples and replay need separate touch targets');
       if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
       else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
       check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
@@ -104,8 +110,12 @@ async function main() {
       // animation timing or replacing production functions with test hooks.
       for (const value of [0, 500, 1000]) {
         await js(`document.querySelector('#range').value=${value}; document.querySelector('#range').dispatchEvent(new Event('input',{bubbles:true}));`);
-        const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform})`);
+        const state = await js(`({value: +document.querySelector('#range').value, transform:getComputedStyle(document.querySelector('#doc .c')).transform,
+          native:getComputedStyle(document.querySelector('.g-read')).visibility === 'visible',
+          moving:getComputedStyle(document.querySelector('#doc .c')).visibility === 'visible'})`);
         check(state.value === value && !/NaN|Infinity/.test(state.transform), label + ' invalid state at ' + value);
+        check(state.native === (value === 1000) && state.moving !== state.native,
+          label + ' only the settled page should use the full-size glyphs');
       }
       // The stylesheet reserves the hero's height before the script measures it.
       const shift = await js(`shifts.reduce((a, b) => a + b, 0)`);
@@ -123,10 +133,15 @@ async function main() {
         const src = document.getElementById('demoSrc'), download = document.getElementById('demoDownload');
         src.value = '# Daffodils';
         window.dispatchEvent(new PageTransitionEvent('pageshow'));
-        const restored = !download.hidden && document.querySelector('#demoOut h1')?.textContent === 'Daffodils';
+        const title = document.getElementById('sync-title');
+        const restored = !download.hidden && document.querySelector('#demoOut h1')?.textContent === 'Daffodils' &&
+          title.textContent === 'Your notes.';
+        src.value = '';
+        src.dispatchEvent(new Event('input'));
+        const empty = download.hidden && !download.hasAttribute('href') && document.querySelector('#demoOut').textContent.includes('Edit');
         src.value = src.defaultValue;
         window.dispatchEvent(new PageTransitionEvent('pageshow'));
-        return restored && download.hidden;
+        return restored && empty && download.hidden && title.textContent === 'Meet at dawn?';
       })()`), label + ' Reader and download follow browser-restored edits');
       const demo = await js(`(() => {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
@@ -140,6 +155,7 @@ async function main() {
         read.click();
         const line = document.querySelector('#demoOut h1+p'), pos = line.getBoundingClientRect();
         const anchored = !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
+          document.getElementById('sync-title').textContent === line.textContent &&
           Math.abs(pos.left - x) < 1 && Math.abs(pos.top - y) < 1;
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
@@ -219,6 +235,11 @@ async function main() {
       if (width === 1280) {
         const media = value => wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
         await media('no-preference');
+        await js(`document.getElementById('replay').click();
+          document.getElementById('range').value = 750;
+          document.getElementById('range').dispatchEvent(new Event('input'));`);
+        await wait(550);
+        check(await js(`+document.getElementById('range').value`) === 750, 'dragging during the opening pause should cancel replay');
         await js(`document.getElementById('toSrc').click()`); await wait(500);
         await media('reduce'); await wait(80);
         check(await js(`+document.querySelector('#range').value`) === 0, 'turning on reduced motion should finish a running animation');
@@ -227,6 +248,11 @@ async function main() {
           check(await js(`+document.querySelector('#range').value`) === expected, 'reduced-motion ' + id + ' endpoint');
         }
         check(await js(`document.querySelector('#static h2').textContent === 'Plainhand'`), 'the hero retains its accessible page');
+        check(await js(`(() => {
+          const swatch = document.querySelector('.sw[data-theme=sage]'), reset = document.getElementById('themeReset');
+          swatch.click(); reset.focus(); reset.click();
+          return document.activeElement === swatch && reset.hidden && swatch.getAttribute('aria-pressed') === 'false';
+        })()`), 'keyboard reset should return focus to the previous theme');
         await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1271, height, deviceScaleFactor: dpr, mobile: false });
         await wait(250);
         const resized = await js('(' + geometry.toString() + ')()');
