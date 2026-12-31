@@ -8,9 +8,9 @@
     '',
     'Why find the *same sentence* twice? Fix a typo in Edit and return to that line in Reader.',
     '',
-    '**Open a Markdown file** in your browser or on an Apple Silicon Mac.',
+    '**Edit Markdown offline.** Your changes stay on this device.',
     '',
-    '**Work offline** in rich text or source. Edits stay on your device.',
+    '**Open a file** in your browser or on an Apple Silicon Mac.',
     '',
     '***'
   ].join('\n');
