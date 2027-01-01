@@ -170,13 +170,24 @@ async function main() {
         const anchored = stablePrompt && belowFold && selected && line.textContent === 'Meet at noon.' &&
           document.activeElement === out && document.getElementById('sync-title').textContent === line.textContent &&
           Math.abs(before - after) <= 1 && Math.abs(out.getBoundingClientRect().top + scrollY - windowTop) <= 1;
+        line.click();
+        const selectedNoon = src.value.slice(src.selectionStart, src.selectionEnd) === 'noon';
+        src.setRangeText('sunrise', src.selectionStart, src.selectionEnd, 'end');
+        src.dispatchEvent(new Event('input'));
+        read.click();
+        const changed = out.querySelector('.edit-passage');
+        const arbitraryEdit = selectedNoon && changed?.textContent === 'Meet at sunrise.' &&
+          Math.abs(changed.getBoundingClientRect().top - out.getBoundingClientRect().top - before) <= 1 &&
+          Math.abs(out.getBoundingClientRect().top + scrollY - windowTop) <= 1;
+        changed?.click();
+        const repeatable = arbitraryEdit && src.value.slice(src.selectionStart, src.selectionEnd) === 'sunrise';
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
         const page = shown(), text = document.querySelector('#demoOut h1').textContent, focus = document.activeElement.id;
         read.click(); document.getElementById('demoEdit').click();
-        return { start, early, anchored, unmarked: !out.querySelector('.edit-passage'), page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
+        return { start, early, anchored, repeatable, unmarked: !out.querySelector('.edit-passage'), page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
       })()`);
-      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoPage'], early: 'Field notes', anchored: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
+      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoPage'], early: 'Field notes', anchored: true, repeatable: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       const longNote = await js(`(() => {
         const src = document.querySelector('#demoSrc'), out = document.querySelector('#demoOut');
