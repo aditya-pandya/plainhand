@@ -94,7 +94,7 @@ async function main() {
         return buttons.every((r, i) => r.height >= 44 && r.left >= 0 && r.right <= innerWidth &&
           buttons.slice(i + 1).every(q => r.bottom <= q.top || q.bottom <= r.top || r.right <= q.left || q.right <= r.left));
       })()`), label + ' the slider, examples and replay need separate touch targets');
-      if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Download / for Mac gap ' + result.gap);
+      if (width > 820) check(result.labelVisible && result.gap >= 3, label + ' Mac preview / Apple Silicon gap ' + result.gap);
       else check(result.preview && result.controlsClear, label + ' Mac preview and demo controls must fit');
       check(result.shortcutsFree, label + ' marketing site must leave browser shortcuts alone');
       check(await js(`[...document.querySelectorAll('.verbs li')].every(row => {
@@ -153,25 +153,30 @@ async function main() {
         const shown = () => ['demoSrcPane', 'demoPage'].filter(id => document.getElementById(id).offsetWidth);
         const src = document.getElementById('demoSrc'), read = document.getElementById('demoRead');
         const start = shown();
-        read.click(); const early = document.querySelector('#demoOut h1')?.textContent;
-        document.getElementById('demoEdit').click();
-        src.focus(); src.value = src.value.replace('dawn', 'noon'); src.dispatchEvent(new Event('input'));
-        src.blur();
+        const out = document.getElementById('demoOut'), early = out.querySelector('h1')?.textContent;
+        const passage = out.querySelector('.edit-passage');
+        const belowFold = passage.getBoundingClientRect().top > out.getBoundingClientRect().bottom;
+        passage.scrollIntoView({block: 'center', behavior:'instant'});
+        const before = passage.getBoundingClientRect().top - out.getBoundingClientRect().top;
+        const windowTop = out.getBoundingClientRect().top + scrollY;
+        passage.click();
+        const selected = document.activeElement === src && src.value.slice(src.selectionStart, src.selectionEnd) === 'dawn';
+        src.setRangeText('noon', src.selectionStart, src.selectionEnd, 'end');
+        src.dispatchEvent(new Event('input'));
         const stablePrompt = document.getElementById('sync-title').textContent === 'Meet at dawn?';
-        const style = getComputedStyle(src), box = src.getBoundingClientRect();
-        const x = box.left + parseFloat(style.paddingLeft), y = box.top + parseFloat(style.paddingTop) + 2 * parseFloat(style.lineHeight);
-        read.click();
-        const line = document.querySelector('#demoOut h1+p'), pos = line.getBoundingClientRect();
-        const anchored = stablePrompt && !!src.closest('.field-note') && line.textContent === 'Meet at noon.' &&
-          document.getElementById('sync-title').textContent === line.textContent &&
-          Math.abs(pos.left - x) < 1 && Math.abs(pos.top - y) < 1;
+        src.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+        const line = out.querySelector('.edit-passage');
+        const after = line.getBoundingClientRect().top - out.getBoundingClientRect().top;
+        const anchored = stablePrompt && belowFold && selected && line.textContent === 'Meet at noon.' &&
+          document.activeElement === out && document.getElementById('sync-title').textContent === line.textContent &&
+          Math.abs(before - after) <= 1 && Math.abs(out.getBoundingClientRect().top + scrollY - windowTop) <= 1;
         document.getElementById('demoEdit').click(); src.focus(); src.value = '# One\\n\\n' + 'line\\n\\n'.repeat(80); src.dispatchEvent(new Event('input'));
         src.setSelectionRange(4, 9); src.scrollTop = 300; read.focus(); read.click();
         const page = shown(), text = document.querySelector('#demoOut h1').textContent, focus = document.activeElement.id;
         read.click(); document.getElementById('demoEdit').click();
-        return { start, early, anchored, unmarked: !src.closest('.field-note'), page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
+        return { start, early, anchored, unmarked: !out.querySelector('.edit-passage'), page, text, focus, back: shown(), top: src.scrollTop, selection: [src.selectionStart, src.selectionEnd] };
       })()`);
-      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoSrcPane'], early: 'Field notes', anchored: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
+      check(JSON.stringify(demo) === JSON.stringify({ start: ['demoPage'], early: 'Field notes', anchored: true, unmarked: true, page: ['demoPage'], text: 'One', focus: 'demoRead',
         back: ['demoSrcPane'], top: 300, selection: [4, 9] }), label + ' demo views: ' + JSON.stringify(demo));
       const longNote = await js(`(() => {
         const src = document.querySelector('#demoSrc'), out = document.querySelector('#demoOut');

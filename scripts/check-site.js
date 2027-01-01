@@ -115,6 +115,19 @@ async function main() {
     errors.push('Site HTML must include a canonical link for https://plainhand.adityapandya.com.');
   }
 
+  // Check the shipped landing page and editor together, including no-JS copy.
+  if (/everything stays on this device|runs (?:fully )?offline/i.test(appHtml + siteHtml) ||
+      !/images.{0,40}hosts/i.test(appHtml) || !/images.{0,40}web/i.test(siteHtml) ||
+      !/while connected.{0,60}offline/i.test(siteHtml)) {
+    errors.push('Describe remote images and distinguish offline editing from launching the website.');
+  }
+  const macNote = /<p id="mac-preview">([^]*?)<\/p>/.exec(siteHtml)?.[1] || '';
+  if (!/Apple Silicon/.test(macNote) || !/notarized/.test(macNote) || !/manual/i.test(macNote) ||
+      !/first launch/.test(macNote) || !/href="#mac-preview"/.test(siteHtml) ||
+      (siteHtml.match(/href="[^"]+\.zip"/g) || []).length !== 1 ||
+      !macNote.includes('/releases/download/v' + require('../package.json').version + '/')) {
+    errors.push('Keep the current Mac ZIP together with hardware, signing and update information.');
+  }
   const headers = await fs.readFile(path.join(siteDirectory, '_headers'), 'utf8').catch(() => '');
   if (/x-robots-tag\s*:\s*noindex/i.test(headers)) {
     errors.push('Production site headers must not disallow indexing.');

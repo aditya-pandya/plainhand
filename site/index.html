@@ -51,7 +51,7 @@
     </a>
     <nav aria-label="Primary">
       <a class="go" href="https://plainhand.adityapandya.com/app/">Open app</a>
-      <a class="line" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.3/Plainhand-1.6.0-preview.3-arm64.zip">Download<span class="more-label"> for Mac</span></a>
+      <a class="line" href="#mac-preview">Mac preview<span class="more-label"> · Apple Silicon</span></a>
       <a class="line line-m" href="#mac-preview">Mac preview</a>
       <a class="plain" href="https://github.com/aditya-pandya/plainhand">GitHub</a>
     </nav>
@@ -63,8 +63,8 @@
       <!-- Default (no JS) reading of the same document. Also the accessible copy when JS is on; #doc is aria-hidden. -->
       <article class="static" id="static" aria-label="Plainhand, as a page">
         <h2>Plainhand</h2>
-        <p>Why find the <em>same sentence</em> twice? Fix a typo in Edit and return to that line in Reader.</p>
-        <p><strong>Edit Markdown offline.</strong> Your changes stay on this device.</p>
+        <p>Why find the <em>same sentence</em> twice? Double-click a passage in Reader, edit it and press Esc to return.</p>
+        <p><strong>Work offline</strong> once the editor opens. Your edits stay here.</p>
         <p><strong>Open a file</strong> in your browser or on an Apple Silicon Mac.</p>
       </article>
     </div>
@@ -87,15 +87,15 @@
 <section class="sec sync" id="sync" aria-labelledby="sync-title">
   <div class="sec-head">
     <h2 id="sync-title"><span>Meet at </span><em>dawn?</em></h2>
-    <p class="sec-lede needs-js" id="demoHint">Change “dawn” to “noon” in Edit. Find that line in Reader.</p>
+    <p class="sec-lede needs-js" id="demoHint">Under “Tomorrow,” tap the meeting time. Change it to noon, then press Esc or choose Reader.</p>
   </div>
   <div class="window" id="demo" role="group" aria-label="Live Markdown demo">
     <div class="win-bar">
       <span class="win-file" aria-hidden="true">field-notes.md</span>
       <span class="win-brand"><svg aria-hidden="true" focusable="false"><use href="#ph-loop-s"/></svg>Plainhand</span>
-      <span class="win-switch" role="group" aria-label="View">
-        <button type="button" class="on" id="demoEdit" aria-pressed="true">Edit</button>
-        <button type="button" id="demoRead" aria-pressed="false">Reader</button>
+      <span class="win-switch reading" role="group" aria-label="View">
+        <button type="button" id="demoEdit" aria-pressed="false">Edit</button>
+        <button type="button" class="on" id="demoRead" aria-pressed="true">Reader</button>
       </span>
       <span class="win-words" id="demoCount" aria-hidden="true"></span>
     </div>
@@ -105,23 +105,48 @@
         <span class="win-label" aria-hidden="true">Formatted</span>
         <a id="demoDownload" download="field-notes.md" hidden>Download field-notes.md</a>
       </div>
-      <div class="win-pane win-src" id="demoSrcPane">
+      <div class="win-pane win-src" id="demoSrcPane" hidden>
         <textarea id="demoSrc" spellcheck="false" aria-describedby="demoNote" placeholder="Write or paste Markdown here"># Field notes
 
-Meet at **dawn**.
+## The first walk
+
+Rain all night. By six the footpath had disappeared under the river. A robin watched from the top of the flood marker.
+
+We took the lane past the allotments. The last gardener out had left a row of apples on the wall, each one polished on a sleeve.
+
+## At the lock
 
 - Follow the *river path*.
 - Bring binoculars and a thermos.
+- Leave the gate as you found it.
 
-> The herons nest by the old mill.</textarea>
-        <p class="sr" id="demoNote">Choose Reader to see your changes. Text stays in this tab.</p>
+A little way upstream, the lock keeper lent us her pencil. She keeps a count of the kingfishers in the margin of the tide table.
+
+> A flash of blue. Then the water closes over it.
+
+## Tomorrow
+
+Meet at **dawn**.
+
+Take the towpath to the old mill. The herons nest in the tall trees on the other side. From the bridge you can see straight into the branches.
+
+## The way back
+
+The ferry only runs on Sundays. On other days we walk the extra mile to the iron footbridge and cross by the station.
+
+- Return the pencil.
+- Pick up bread for lunch.
+- Check the tide before the next walk.
+
+By the time we got home the rain had started again. There was still tea in the thermos.</textarea>
+        <p class="sr" id="demoNote">Press Esc or choose Reader to return. Download the note to keep your edits.</p>
       </div>
-      <div class="win-pane win-page" id="demoPage" hidden>
+      <div class="win-pane win-page" id="demoPage">
         <article class="win-out" id="demoOut" tabindex="0" aria-label="Reader view">
           <h1>Field notes</h1>
-          <p>Meet at <strong>dawn</strong>.</p>
+          <p>We took the lane past the allotments. The last gardener out had left a row of apples on the wall.</p>
           <ul><li>Follow the <em>river path</em>.</li><li>Bring binoculars and a thermos.</li></ul>
-          <blockquote><p>The herons nest by the old mill.</p></blockquote>
+          <h2>Tomorrow</h2><p>Meet at <strong>dawn</strong>.</p><p>The herons nest by the old mill.</p>
         </article>
       </div>
     </div>
@@ -133,8 +158,8 @@ Meet at **dawn**.
     <h2 id="index-title">Keyboard shortcuts in Plainhand. <span>Open a document in Reader. Switch to Edit to make changes.</span></h2>
   </div>
   <ul class="verbs" role="list" aria-label="Keyboard shortcuts in Plainhand">
-    <li data-keys="mod+e"><span class="verb">Reader</span><span class="verb-copy">Markdown, text and HTML open as a formatted page. Double-click a passage to edit it, and press Esc to return.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
-    <li data-keys="mod+shift+e"><span class="verb">Edit</span><span class="verb-copy">Switch between rich text and Markdown without leaving the document.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>E</kbd></span></li>
+    <li data-keys="mod+e"><span class="verb">Views</span><span class="verb-copy">Switch between Reader and Edit. Double-click a passage in Reader to edit it. Esc takes you back.</span><span class="caps"><kbd>⌘</kbd><kbd>E</kbd></span></li>
+    <li data-keys="mod+shift+e"><span class="verb">Format</span><span class="verb-copy">In Edit, switch between rich text and Markdown.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>E</kbd></span></li>
     <li data-keys="mod+f"><span class="verb">Find</span><span class="verb-copy">In either view, with next, previous and replace in Markdown.</span><span class="caps"><kbd>⌘</kbd><kbd>F</kbd></span></li>
     <li data-keys="mod+shift+o"><span class="verb">Jump</span><span class="verb-copy">To any heading from a searchable list.</span><span class="caps"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>O</kbd></span></li>
     <li data-keys="mod+alt+o"><span class="verb">Outline</span><span class="verb-copy">A collapsible outline that tracks the section you are in. Footnotes link back, and Back returns you to your place.</span><span class="caps"><kbd>⌘</kbd><kbd>⌥</kbd><kbd>O</kbd></span></li>
@@ -171,12 +196,12 @@ Meet at **dawn**.
   <div class="sec-head csp">
     <h2 id="local-title" class="csp-h"><span class="sr">Local by construction: </span><code class="csp-line" id="cspLine">connect-src <span class="csp-none">'none'</span></code></h2>
     <p class="csp-cap">Local by construction. Your document edits stay on your device. The app's Content-Security-Policy is in <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.3/index.html">index.html</a>.</p>
-    <p class="facts"><strong>No account.</strong> <strong>No content upload.</strong> <strong>Runs offline,</strong> with bundled libraries, fonts and icons. Files open and save on your machine; recovery drafts stay in local storage.</p>
+    <p class="facts"><strong>No account.</strong> <strong>No document upload.</strong> Open the web editor while connected and keep editing offline. The Mac app can start offline. Recovery drafts stay on this device.</p>
   </div>
   <div class="limits">
     <h3>Limits, plainly</h3>
     <p>Images in a document can still load from the web. Converting pasted rich text is best effort, and complex layouts may not survive.</p>
-    <p id="mac-preview">The Mac preview is Apple Silicon only. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.3/README.md">the README explains how to open it.</a></p>
+    <p id="mac-preview"><a href="https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.3/Plainhand-1.6.0-preview.3-arm64.zip">Download the Mac preview</a> for Apple Silicon. It is ad-hoc signed, not notarized by Apple and has no automatic updates, so update it manually. macOS may block the first launch, and <a href="https://github.com/aditya-pandya/plainhand/blob/v1.6.0-preview.3/README.md">the README explains how to open it.</a></p>
   </div>
 </section>
 
@@ -187,7 +212,7 @@ Meet at **dawn**.
     <h2 id="close-title">Open a file. <em>Read it as a page.</em></h2>
     <p class="actions">
       <a class="btn primary" href="https://plainhand.adityapandya.com/app/"><span>Open app</span></a>
-      <a class="btn" href="https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.3/Plainhand-1.6.0-preview.3-arm64.zip"><span>Download for Mac</span></a>
+      <a class="btn" href="#mac-preview"><span>Mac preview</span></a>
     </p>
     <p class="meta"><span>1.6.0-preview.3</span><span>Apple Silicon</span><span>MIT</span><a href="https://github.com/aditya-pandya/plainhand/tree/v1.6.0-preview.3">Source on GitHub</a></p>
   </div>
