@@ -47,14 +47,15 @@
   var title = $('sync-title'), hint = $('demoHint'), originalHint = hint.textContent;
   // Only echo the sample. A visitor's own text stays inside the editor.
   function updatePrompt(note) {
-    var sample = /^# Field notes\n\nMeet at (?:\*\*)?(dawn|noon)(?:\*\*)?\.?(?=\n|$)/i.exec(note);
+    var sample = note.startsWith('# Field notes\n') && /^Meet at (?:\*\*)?(dawn|noon)(?:\*\*)?\.?$/im.exec(note);
     var noon = sample && sample[1].toLowerCase() === 'noon';
     var time = sample ? (noon ? 'noon.' : 'dawn?') : 'notes.';
     if (title.lastElementChild.textContent === time) return;
     title.firstElementChild.textContent = sample ? 'Meet at ' : 'Your ';
     title.lastElementChild.textContent = time;
-    hint.textContent = !sample ? 'Try your own Markdown. Download a copy before you leave this tab.' :
-      noon ? 'The new time stays on the same line in Edit and Reader.' : originalHint;
+    // Keep the instructions the same height through the sample edit. A shorter
+    // success message here shifted the entire window by one line.
+    hint.textContent = sample ? originalHint : 'Try your own Markdown. Download a copy before you leave this tab.';
   }
   // Bound the work on each keystroke, never the note a visitor can take away.
   var previewLimit = 24000;
@@ -82,7 +83,6 @@
   }
   function previewUnavailable() {
     starts = [];
-    demo.classList.remove('field-note');
     if (count) count.textContent = '';
     out.textContent = 'The demo can’t preview this note. Download the full file and open it in Plainhand.';
   }
@@ -113,11 +113,20 @@
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);
     out.replaceChildren(frag);
-    // The example leaves a reading mark on the third line in both views.
-    // Retire it when the user replaces the field note or changes its layout.
-    var lines = src.value.split('\n', 4);
-    demo.classList.toggle('field-note', lines[0] === '# Field notes' && !lines[1] &&
-      /^Meet at .{1,13}$/.test(lines[2]) && !lines[3]);
+    // Only the sample gets a tap target. Keep arbitrary notes and their links intact.
+    if (src.value.startsWith('# Field notes\n') && starts.length === out.children.length) {
+      var sentence = Array.from(out.children).find(function (el) {
+        return el.tagName === 'P' && /^Meet at (dawn|noon)\.$/i.test(el.textContent) && !el.querySelector('a,input');
+      });
+      if (sentence) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'edit-passage';
+        button.setAttribute('aria-label', 'Edit “' + sentence.textContent + '”');
+        button.append.apply(button, Array.from(sentence.childNodes));
+        sentence.appendChild(button);
+      }
+    }
     var words = (out.textContent.match(/\S+/g) || []).length;
     if (count) count.textContent = words + (words === 1 ? ' word' : ' words');
     if (empty) out.textContent = 'Choose Edit and write a line to see it here.';
@@ -171,7 +180,7 @@
     src.addEventListener('input', render);
     // Back can restore the textarea after initial render without firing input.
     window.addEventListener('pageshow', preview);
-    var srcTop = 0, readerTop = 0;
+    var srcTop = 0, readerTop = 0, passage = null;
     var setView = function (reading) {
       if (reading === !$('demoPage').hidden) return;
       if (reading) preview();
@@ -180,13 +189,47 @@
       if (reading) srcTop = src.scrollTop;
       $('demoSrcPane').hidden = reading; $('demoPage').hidden = !reading;
       if (reading) {
-        out.scrollTop = restore(out, anchor);
+        if (passage && starts.length && starts.length === out.children.length) {
+          // Use the new caret position so that inserted paragraphs count too.
+          var index = starts.findLastIndex(function (start) { return start <= src.selectionStart; });
+          if (index >= 0) out.scrollTop = blocks(out)[index] - passage.offset;
+          else out.scrollTop = restore(out, anchor);
+        } else out.scrollTop = restore(out, anchor);
+        passage = null;
         readerTop = out.scrollTop;
       } else src.scrollTop = unchanged ? srcTop : restore(src, anchor);
       btnEdit.parentElement.classList.toggle('reading', reading);
       btnEdit.classList.toggle('on', !reading); btnRead.classList.toggle('on', reading);
       btnEdit.setAttribute('aria-pressed', String(!reading)); btnRead.setAttribute('aria-pressed', String(reading));
     };
+    function editPassage(target) {
+      if (!starts.length || starts.length !== out.children.length || target.closest('a,input')) return;
+      var block = target;
+      while (block && block.parentElement !== out) block = block.parentElement;
+      if (!block) return;
+      var index = Array.prototype.indexOf.call(out.children, block);
+      var offset = block.getBoundingClientRect().top - out.getBoundingClientRect().top;
+      var start = starts[index], end = starts[index + 1];
+      var time = block.querySelector('.edit-passage') && /dawn|noon/i.exec(src.value.slice(start, end));
+      passage = { offset: offset };
+      setView(false);
+      src.focus({ preventScroll: true });
+      var caret = start + (time ? time.index : 0);
+      src.setSelectionRange(caret, caret + (time ? time[0].length : 0));
+      src.scrollTop = sourceBlocks()[index] - offset;
+    }
+    out.addEventListener('click', function (e) {
+      if (e.target.closest('.edit-passage')) editPassage(e.target);
+    });
+    out.addEventListener('dblclick', function (e) {
+      if (!e.target.closest('button')) editPassage(e.target);
+    });
+    src.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      setView(true);
+      out.focus({ preventScroll: true });
+    });
     btnEdit.addEventListener('click', function () { setView(false); });
     btnRead.addEventListener('click', function () { setView(true); });
   }

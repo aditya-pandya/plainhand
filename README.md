@@ -31,7 +31,7 @@ The warning means macOS cannot verify a Developer ID identity for this build. Re
 You do not have to take my word for it. Here is what you can check yourself:
 
 - The full source code is in this public repository under the MIT license.
-- It runs fully offline, with bundled libraries and local assets.
+- The Mac app can start offline. Open the web editor while connected, then keep editing offline. Linked images may contact their hosts.
 - The page has a strict Content-Security-Policy with `connect-src 'none'`. You can see it in [index.html](./index.html). Remote images can still load, including images in a Markdown file or pasted rich text.
 - Recovery drafts stay in this app's local storage. Files you save go to the folder you choose, including a synced folder if you select one. Plainhand itself does not upload the document.
 - You can skip the download and build it yourself from source with `npm install` and `npm run dist:mac` (see [Desktop Development](#desktop-development)).
@@ -89,7 +89,7 @@ A future signed release with an opt-in updater is described in [docs/native-rele
 - Convert pasted rich text to Markdown, then copy Markdown or copy the rendered formatting
 - Print the rendered document
 - Use formatting shortcuts, native document shortcuts, and smart Enter behavior for Markdown lists
-- Run fully offline with bundled libraries and local assets
+- Keep editing offline once the web editor is open, or start the Mac app offline
 
 Before the first formatted edit, Plainhand checks for common source-only syntax such as HTML comments and blocks (including `<details>`), link and footnote definitions, and YAML front matter outside code. It offers Markdown editing or an explicit conversion choice, with the option to restore the original source during that session. This guard catches common cases, but it does not cover every construct. Switching views preserves the source, but actual rich edits can convert syntax. Turning Auto-save off stops new recovery snapshots but keeps the last snapshot until you clear saved data in Settings.
 
@@ -111,6 +111,12 @@ git clone https://github.com/aditya-pandya/plainhand.git
 cd plainhand
 open index.html
 ```
+
+### Before changing the website
+
+Run `npm run build:site && npm run check:site` and `npm test`. If the demo, copy, fonts or editor change, run `npm run test:site` with Electron installed. The test uses temporary local sessions. Confirm the sample sentence begins below the fold. Edit it using the pointer, press Escape, then repeat by touch using Reader. Test an arbitrary document, a long wrapped line and an oversize download too.
+
+Keep the app’s Settings, the first download and the limitations section consistent. Distinguish local edits from network image requests and a loaded web tab from a cold launch. When changing an offline claim, open a fresh browser profile with the network disabled as well as an already loaded tab. A link to a ZIP belongs with its architecture, signing, first-launch and update instructions.
 
 ## Desktop Development
 

@@ -287,17 +287,15 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
 .win-measure{position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word}
 .win-src textarea::placeholder{color:var(--t-ink2);opacity:1}
 .win-src textarea::selection{background:color-mix(in srgb,var(--t-accent) 22%,transparent)}
-/* Keep the field note on the same baseline when its Markdown becomes a page.
-   The mark scrolls with the note, and never becomes part of the file. */
-.field-note{--note-line:28px;--note-top:10px;--note-ink:color-mix(in srgb,var(--t-accent) 11%,transparent)}
-.field-note .win-src :is(textarea,.win-measure),.field-note .win-out{
-  line-height:var(--note-line);
-  background:linear-gradient(to right,var(--t-accent) 3px,var(--note-ink) 3px)
-    0 calc(var(--note-top) + 2 * var(--note-line)) / 100% var(--note-line) no-repeat local
+/* A real sentence in the sample, even when fonts or line wraps change. */
+.win-out .edit-passage{
+  display:block;width:100%;min-height:44px;margin:0;padding:6px 10px;
+  text-align:left;color:inherit;background:color-mix(in srgb,var(--t-accent) 11%,transparent);
+  border:0;font:inherit;cursor:pointer
 }
-.field-note .win-out{padding-top:var(--note-top)}
-.field-note .win-out h1:first-child{line-height:calc(2 * var(--note-line));margin-bottom:0}
-.field-note .win-out h1:first-child+p{margin-top:0}
+.win-out .edit-passage:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px}
+.win-out .edit-passage strong{text-decoration:underline;text-underline-offset:.16em}
+#mac-preview{scroll-margin-top:100px}
 .win-body:focus-within .win-label{color:var(--t-ink)}
 .win-src textarea:focus-visible,.win-out:focus-visible{outline:2px solid var(--t-accent);outline-offset:-2px}
 .win-out{flex:1;overflow:auto;overflow-wrap:anywhere;padding:6px 32px 40px;font:400 17.5px/1.62 var(--serif);font-variation-settings:"opsz" 18;color:var(--t-ink);width:100%;max-width:44em}
@@ -433,7 +431,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:22px;border:0;border-radiu
   .win-switch{grid-column:1/-1;justify-self:center}
   .win-switch button{height:44px;font-size:14px}
   .win-src :is(textarea,.win-measure){padding:8px 20px 20px;font-size:16px;line-height:1.6}
-  .field-note{--note-line:26px;--note-top:8px}
   .win-heading{padding-inline:20px}
   .win-out{padding:6px 20px 28px;font-size:16.5px}
   .verbs{display:block}

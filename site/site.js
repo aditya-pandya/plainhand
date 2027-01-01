@@ -6,9 +6,9 @@
   var DEFAULT_MD = [
     '# Plainhand',
     '',
-    'Why find the *same sentence* twice? Fix a typo in Edit and return to that line in Reader.',
+    'Why find the *same sentence* twice? Double-click a passage in Reader, edit it and press Esc to return.',
     '',
-    '**Edit Markdown offline.** Your changes stay on this device.',
+    '**Work offline** once the editor opens. Your edits stay here.',
     '',
     '**Open a file** in your browser or on an Apple Silicon Mac.',
     '',
