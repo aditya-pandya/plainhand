@@ -47,8 +47,8 @@
   var title = $('sync-title'), hint = $('demoHint'), originalHint = hint.textContent;
   // Only echo the sample. A visitor's own text stays inside the editor.
   function updatePrompt(note) {
-    var sample = note.startsWith('# Field notes\n') && /^Meet at (?:\*\*)?(dawn|noon)(?:\*\*)?\.?$/im.exec(note);
-    var noon = sample && sample[1].toLowerCase() === 'noon';
+    var sample = note.startsWith('# Field notes\n') && /^## Tomorrow\s*$/m.test(note);
+    var noon = sample && out.querySelector('.edit-passage')?.textContent === 'Meet at noon.';
     var time = sample ? (noon ? 'noon.' : 'dawn?') : 'notes.';
     if (title.lastElementChild.textContent === time) return;
     title.firstElementChild.textContent = sample ? 'Meet at ' : 'Your ';
@@ -113,12 +113,14 @@
     var frag = document.createDocumentFragment();
     clean(parsed.body, frag);
     out.replaceChildren(frag);
-    // Only the sample gets a tap target. Keep arbitrary notes and their links intact.
+    // Identify the sample passage by its section, independent of the visitor's
+    // edit. Keep arbitrary notes and their links intact.
     if (src.value.startsWith('# Field notes\n') && starts.length === out.children.length) {
-      var sentence = Array.from(out.children).find(function (el) {
-        return el.tagName === 'P' && /^Meet at (dawn|noon)\.$/i.test(el.textContent) && !el.querySelector('a,input');
+      var tomorrow = Array.from(out.children).find(function (el) {
+        return el.tagName === 'H2' && el.textContent === 'Tomorrow';
       });
-      if (sentence) {
+      var sentence = tomorrow && tomorrow.nextElementSibling;
+      if (sentence && sentence.tagName === 'P' && !sentence.querySelector('a,input')) {
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'edit-passage';
@@ -210,12 +212,16 @@
       var index = Array.prototype.indexOf.call(out.children, block);
       var offset = block.getBoundingClientRect().top - out.getBoundingClientRect().top;
       var start = starts[index], end = starts[index + 1];
-      var time = block.querySelector('.edit-passage') && /dawn|noon/i.exec(src.value.slice(start, end));
+      var raw = src.value.slice(start, end);
+      // Select the marked time regardless of its wording. If the visitor
+      // removed the emphasis, select the paragraph instead.
+      var sample = block.querySelector('.edit-passage');
+      var time = sample && /(\*\*|__)([^\n]+?)\1/.exec(raw);
       passage = { offset: offset };
       setView(false);
       src.focus({ preventScroll: true });
-      var caret = start + (time ? time.index : 0);
-      src.setSelectionRange(caret, caret + (time ? time[0].length : 0));
+      var caret = start + (time ? time.index + time[1].length : 0);
+      src.setSelectionRange(caret, caret + (time ? time[2].length : sample ? raw.trimEnd().length : 0));
       src.scrollTop = sourceBlocks()[index] - offset;
     }
     out.addEventListener('click', function (e) {
