@@ -12,8 +12,8 @@ Open a document to read it, then switch to Edit when you want to change it. Cmd+
 
 Download the Apple Silicon preview:
 
-- [Plainhand-1.6.0-preview.3-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.3/Plainhand-1.6.0-preview.3-arm64.dmg)
-- [Plainhand-1.6.0-preview.3-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.3/Plainhand-1.6.0-preview.3-arm64.zip)
+- [Plainhand-1.6.0-preview.4-arm64.dmg](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.4/Plainhand-1.6.0-preview.4-arm64.dmg)
+- [Plainhand-1.6.0-preview.4-arm64.zip](https://github.com/aditya-pandya/plainhand/releases/download/v1.6.0-preview.4/Plainhand-1.6.0-preview.4-arm64.zip)
 - Supported Macs: Apple Silicon only
 - Signature: ad-hoc signed, not signed with a Developer ID certificate, and not notarized
 - Updates: there is no automatic updater in this public preview, so install new versions manually
@@ -39,15 +39,20 @@ You do not have to take my word for it. Here is what you can check yourself:
 
 ### How to open it
 
-1. Download `Plainhand-1.6.0-preview.3-arm64.dmg` using the link above.
+1. Download `Plainhand-1.6.0-preview.4-arm64.dmg` using the link above.
 2. Open the DMG and move Plainhand to Applications.
 3. Control-click or right-click Plainhand, choose Open, then confirm Open.
 
 If macOS still blocks it, open System Settings, go to Privacy & Security, and choose Open Anyway for Plainhand.
 
-## 1.6.0-preview.3
+## 1.6.0-preview.4
 
-The downloads above are 1.6.0-preview.3. You can also run it from source (see [Desktop Development](#desktop-development)). SHA-256 digests are listed on the GitHub release page.
+The downloads above are 1.6.0-preview.4. You can also run it from source (see [Desktop Development](#desktop-development)). SHA-256 digests are listed on the GitHub release page.
+
+- Word and character counts stay legible beside the file controls in narrow windows.
+- Settings now explain which data stays on your device and when an image loads from a web server.
+
+### 1.6.0-preview.3
 
 - Insert tables and images in rich text. Type Markdown shortcuts as you write.
 - Undo stays with the open document. Plainhand keeps newer edits when a save or paste finishes late.
@@ -153,7 +158,7 @@ The app can open normal external links only when you explicitly click them. It d
 
 ## Release Notes
 
-See [v1.6.0-preview.3](./docs/release-notes/v1.6.0-preview.3.md) for the current preview notes, [v1.6.0-preview.2](./docs/release-notes/v1.6.0-preview.2.md), [v1.6.0-preview.1](./docs/release-notes/v1.6.0-preview.1.md), [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md), [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
+See [v1.6.0-preview.4](./docs/release-notes/v1.6.0-preview.4.md) for the current preview notes, [v1.6.0-preview.3](./docs/release-notes/v1.6.0-preview.3.md), [v1.6.0-preview.2](./docs/release-notes/v1.6.0-preview.2.md), [v1.6.0-preview.1](./docs/release-notes/v1.6.0-preview.1.md), [v1.5.0-preview.1](./docs/release-notes/v1.5.0-preview.1.md), [v1.4.0-preview.2](./docs/release-notes/v1.4.0-preview.2.md), [v1.4.0-preview.1](./docs/release-notes/v1.4.0-preview.1.md), [v1.3.0-preview.3](./docs/release-notes/v1.3.0-preview.3.md), [v1.3.0-preview.2](./docs/release-notes/v1.3.0-preview.2.md), [v1.3.0-preview.1](./docs/release-notes/v1.3.0-preview.1.md) for the preview notes, [v1.2.0 Asterism](./docs/release-notes/v1.2.0.md), and [v1.1.0 Apple Silicon Preview](./docs/release-notes/v1.1.0.md).
 
 The [core product audit](./docs/CORE_AUDIT.md) records the current baseline, competitor references, and remaining gaps.
 
